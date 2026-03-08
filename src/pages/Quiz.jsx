@@ -13,150 +13,123 @@ const Quiz = () => {
   const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [answers, setAnswers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  // Sample questions based on selected course
+  // Sample questions as fallback
+  const fallbackQuestions = {
+    'Web Development': [
+      {
+        question: 'What does HTML stand for?',
+        options: [
+          'Hyper Text Markup Language',
+          'High Tech Modern Language',
+          'Hyper Transfer Markup Language',
+          'Home Tool Markup Language'
+        ],
+        correct: 0,
+        explanation: 'HTML (HyperText Markup Language) is the standard markup language for documents designed to be displayed in a web browser.'
+      },
+      {
+        question: 'Which CSS property is used to change the text color?',
+        options: ['text-color', 'font-color', 'color', 'text-style'],
+        correct: 2,
+        explanation: 'The "color" property in CSS is used to set the text color of an element.'
+      },
+      {
+        question: 'What is React?',
+        options: [
+          'A JavaScript library for building UIs',
+          'A programming language',
+          'A database management system',
+          'A CSS framework'
+        ],
+        correct: 0,
+        explanation: 'React is a JavaScript library developed by Facebook for building user interfaces.'
+      }
+    ],
+    'Data Science': [
+      {
+        question: 'Which Python library is primarily used for data manipulation?',
+        options: ['NumPy', 'Pandas', 'Matplotlib', 'Scikit-learn'],
+        correct: 1,
+        explanation: 'Pandas is the go-to library for data manipulation and analysis in Python.'
+      },
+      {
+        question: 'What is the purpose of train-test split in machine learning?',
+        options: [
+          'To increase model accuracy',
+          'To evaluate model performance on unseen data',
+          'To reduce training time',
+          'To visualize data better'
+        ],
+        correct: 1,
+        explanation: 'Train-test split helps evaluate how well your model performs on unseen data.'
+      }
+    ]
+  };
+
+  // Fetch questions from database
   useEffect(() => {
     if (!selectedCourse) {
       navigate('/home');
       return;
     }
 
-    // Course-specific questions
-    const courseQuestions = {
-      'Web Development': [
-        {
-          question: 'What does HTML stand for?',
-          options: [
-            'Hyper Text Markup Language',
-            'High Tech Modern Language',
-            'Hyper Transfer Markup Language',
-            'Home Tool Markup Language'
-          ],
-          correct: 0,
-          explanation: 'HTML (HyperText Markup Language) is the standard markup language for documents designed to be displayed in a web browser.'
-        },
-        {
-          question: 'Which CSS property is used to change the text color?',
-          options: ['text-color', 'font-color', 'color', 'text-style'],
-          correct: 2,
-          explanation: 'The "color" property in CSS is used to set the text color of an element.'
-        },
-        {
-          question: 'What is React?',
-          options: [
-            'A JavaScript library for building UIs',
-            'A programming language',
-            'A database management system',
-            'A CSS framework'
-          ],
-          correct: 0,
-          explanation: 'React is a JavaScript library developed by Facebook for building user interfaces, particularly single-page applications.'
-        },
-        {
-          question: 'Which method is used to add an element at the end of an array in JavaScript?',
-          options: ['push()', 'pop()', 'shift()', 'unshift()'],
-          correct: 0,
-          explanation: 'push() adds one or more elements to the end of an array and returns the new length.'
-        },
-        {
-          question: 'What does CSS stand for?',
-          options: [
-            'Computer Style Sheets',
-            'Cascading Style Sheets',
-            'Creative Style System',
-            'Colorful Style Sheets'
-          ],
-          correct: 1,
-          explanation: 'CSS (Cascading Style Sheets) is used to style and layout web pages.'
+    const fetchQuestions = async () => {
+      setLoading(true);
+      setError(null);
+      
+      try {
+        console.log(`📡 Fetching quiz for course: ${selectedCourse.title} (ID: ${selectedCourse.id})`);
+        
+        const response = await fetch(`http://localhost:5000/api/quiz/${selectedCourse.id}`);
+        const data = await response.json();
+        
+        if (data.success) {
+          const quizQuestions = data.data?.questions || [];
+          console.log(`✅ Loaded ${quizQuestions.length} questions from database`);
+          
+          if (quizQuestions.length > 0) {
+            setQuestions(quizQuestions);
+            setAnswers(new Array(quizQuestions.length).fill(null));
+          } else {
+            // Fallback to sample questions if no questions in database
+            console.log('⚠️ No questions in database, using fallback questions');
+            const fallback = fallbackQuestions[selectedCourse.title] || [];
+            setQuestions(fallback);
+            setAnswers(new Array(fallback.length).fill(null));
+          }
+        } else {
+          throw new Error(data.message || 'Failed to fetch quiz');
         }
-      ],
-      'Data Science': [
-        {
-          question: 'Which Python library is primarily used for data manipulation?',
-          options: ['NumPy', 'Pandas', 'Matplotlib', 'Scikit-learn'],
-          correct: 1,
-          explanation: 'Pandas is the go-to library for data manipulation and analysis in Python.'
-        },
-        {
-          question: 'What is the purpose of train-test split in machine learning?',
-          options: [
-            'To increase model accuracy',
-            'To evaluate model performance on unseen data',
-            'To reduce training time',
-            'To visualize data better'
-          ],
-          correct: 1,
-          explanation: 'Train-test split helps evaluate how well your model performs on unseen data, preventing overfitting.'
-        }
-      ],
-      'Artificial Intelligence': [
-        {
-          question: 'What is Machine Learning?',
-          options: [
-            'A subset of AI that enables systems to learn from data',
-            'A programming language',
-            'A database system',
-            'A web framework'
-          ],
-          correct: 0,
-          explanation: 'Machine Learning is a subset of AI that allows systems to automatically learn and improve from experience without being explicitly programmed.'
-        }
-      ],
-      'Mobile Development': [
-        {
-          question: 'Which language is primarily used for Android app development?',
-          options: ['Swift', 'Kotlin', 'C#', 'JavaScript'],
-          correct: 1,
-          explanation: 'Kotlin is the preferred language for Android development, though Java is also used.'
-        }
-      ],
-      'Cybersecurity': [
-        {
-          question: 'What is phishing?',
-          options: [
-            'A type of fishing',
-            'A cyber attack using disguised emails',
-            'A programming technique',
-            'A security software'
-          ],
-          correct: 1,
-          explanation: 'Phishing is a cyber attack where attackers send fraudulent emails pretending to be from legitimate sources to steal sensitive information.'
-        }
-      ],
-      'Cloud Computing': [
-        {
-          question: 'What does IaaS stand for?',
-          options: [
-            'Internet as a Service',
-            'Infrastructure as a Service',
-            'Integration as a Service',
-            'Interface as a Service'
-          ],
-          correct: 1,
-          explanation: 'IaaS (Infrastructure as a Service) provides virtualized computing resources over the internet.'
-        }
-      ]
+      } catch (error) {
+        console.error('❌ Error fetching questions:', error);
+        setError('Failed to load quiz questions. Using default questions.');
+        
+        // Fallback to sample questions on error
+        const fallback = fallbackQuestions[selectedCourse.title] || [
+          {
+            question: 'Sample Question 1?',
+            options: ['Option A', 'Option B', 'Option C', 'Option D'],
+            correct: 0,
+            explanation: 'This is a sample explanation.'
+          },
+          {
+            question: 'Sample Question 2?',
+            options: ['Option A', 'Option B', 'Option C', 'Option D'],
+            correct: 1,
+            explanation: 'This is a sample explanation.'
+          }
+        ];
+        setQuestions(fallback);
+        setAnswers(new Array(fallback.length).fill(null));
+      } finally {
+        setLoading(false);
+      }
     };
 
-    // Get questions for selected course or use default
-    const defaultQuestions = [
-      {
-        question: 'What is the capital of France?',
-        options: ['London', 'Berlin', 'Paris', 'Madrid'],
-        correct: 2,
-        explanation: 'Paris is the capital and most populous city of France.'
-      },
-      {
-        question: 'Which planet is known as the Red Planet?',
-        options: ['Venus', 'Mars', 'Jupiter', 'Saturn'],
-        correct: 1,
-        explanation: 'Mars appears reddish due to iron oxide (rust) on its surface.'
-      }
-    ];
-
-    const courseQ = courseQuestions[selectedCourse.title] || defaultQuestions;
-    setQuestions(courseQ);
-    setAnswers(new Array(courseQ.length).fill(null));
+    fetchQuestions();
   }, [selectedCourse, navigate]);
 
   const handleAnswerClick = (optionIndex) => {
@@ -169,7 +142,7 @@ const Quiz = () => {
     newAnswers[currentQuestion] = selectedAnswer;
     setAnswers(newAnswers);
 
-    if (selectedAnswer === questions[currentQuestion].correct) {
+    if (selectedAnswer === questions[currentQuestion]?.correct) {
       setScore(score + 1);
     }
 
@@ -214,6 +187,45 @@ const Quiz = () => {
     return null;
   }
 
+  if (loading) {
+    return (
+      <div className="quiz-container">
+        <div className="quiz-header">
+          <h1 className="quiz-title">
+            <span className="path-text">PATH</span>
+            <span className="ai-text">AI</span>
+            <span className="quiz-subtitle"> - {selectedCourse.title}</span>
+          </h1>
+        </div>
+        <div className="loading-container">
+          <div className="loading-spinner"></div>
+          <p>Loading quiz questions...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (questions.length === 0) {
+    return (
+      <div className="quiz-container">
+        <div className="quiz-header">
+          <h1 className="quiz-title">
+            <span className="path-text">PATH</span>
+            <span className="ai-text">AI</span>
+            <span className="quiz-subtitle"> - {selectedCourse.title}</span>
+          </h1>
+        </div>
+        <div className="error-container">
+          <h2>No Questions Available</h2>
+          <p>This course doesn't have any quiz questions yet.</p>
+          <button onClick={handleBackToCourses} className="courses-btn">
+            Back to Courses
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="quiz-container">
       <div className="quiz-header">
@@ -222,6 +234,7 @@ const Quiz = () => {
           <span className="ai-text">AI</span>
           <span className="quiz-subtitle"> - {selectedCourse.title}</span>
         </h1>
+        {error && <div className="error-message">{error}</div>}
       </div>
 
       {showScore ? (

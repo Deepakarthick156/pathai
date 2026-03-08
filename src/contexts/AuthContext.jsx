@@ -8,7 +8,6 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Check if user is logged in on app start
   useEffect(() => {
     const initializeAuth = () => {
       try {
@@ -18,11 +17,10 @@ export const AuthProvider = ({ children }) => {
         if (token && userData) {
           const parsedUser = JSON.parse(userData);
           setUser(parsedUser);
-          console.log('✅ User restored from storage:', parsedUser.name);
+          console.log('✅ User restored:', parsedUser.name, 'Role:', parsedUser.role);
         }
       } catch (error) {
         console.error('❌ Error restoring user:', error);
-        // Clear corrupted data
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         sessionStorage.removeItem('token');
@@ -35,20 +33,18 @@ export const AuthProvider = ({ children }) => {
     initializeAuth();
   }, []);
 
-  // Login function
-  const login = async (email, password, rememberMe) => {
+  const login = async (email, password, rememberMe, isAdmin = false) => {
     try {
       setError(null);
       
-      console.log('📡 Attempting login for:', email);
-      console.log('📡 API URL:', `${API_URL}/auth/login`);
+      console.log('📡 Attempting login for:', email, isAdmin ? '(Admin)' : '(User)');
       
       const response = await fetch(`${API_URL}/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({ email, password, isAdmin })
       });
 
       const data = await response.json();
@@ -58,7 +54,6 @@ export const AuthProvider = ({ children }) => {
       }
       
       if (data.success) {
-        // Store user data based on remember me preference
         if (rememberMe) {
           localStorage.setItem('token', data.token);
           localStorage.setItem('user', JSON.stringify(data.user));
@@ -68,7 +63,7 @@ export const AuthProvider = ({ children }) => {
         }
         
         setUser(data.user);
-        console.log('✅ Login successful for:', data.user.name);
+        console.log('✅ Login successful:', data.user.name, 'Role:', data.user.role);
         
         return { 
           success: true, 
@@ -87,13 +82,11 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Register function
   const register = async (userData) => {
     try {
       setError(null);
       
       console.log('📡 Attempting registration for:', userData.email);
-      console.log('📡 API URL:', `${API_URL}/auth/register`);
       
       const response = await fetch(`${API_URL}/auth/register`, {
         method: 'POST',
@@ -103,7 +96,8 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify({
           name: userData.name,
           email: userData.email,
-          password: userData.password
+          password: userData.password,
+          role: 'user'
         })
       });
 
@@ -114,12 +108,11 @@ export const AuthProvider = ({ children }) => {
       }
       
       if (data.success) {
-        // Auto login after registration
         localStorage.setItem('token', data.token);
         localStorage.setItem('user', JSON.stringify(data.user));
         
         setUser(data.user);
-        console.log('✅ Registration & auto-login successful for:', data.user.name);
+        console.log('✅ Registration successful:', data.user.name);
         
         return { 
           success: true, 
@@ -138,11 +131,9 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Update user data (for profile updates)
   const updateUser = (updatedUserData) => {
     setUser(updatedUserData);
     
-    // Update in storage
     if (localStorage.getItem('user')) {
       localStorage.setItem('user', JSON.stringify(updatedUserData));
     }
@@ -150,88 +141,32 @@ export const AuthProvider = ({ children }) => {
       sessionStorage.setItem('user', JSON.stringify(updatedUserData));
     }
     
-    console.log('✅ User data updated in storage');
+    console.log('✅ User data updated');
   };
 
-  // Logout function
   const logout = () => {
-    // Clear all storage
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     sessionStorage.removeItem('token');
     sessionStorage.removeItem('user');
-    
     setUser(null);
     console.log('✅ Logout successful');
   };
 
-  // Update user stats
-  const updateUserStats = (newStats) => {
-    if (user) {
-      const updatedUser = {
-        ...user,
-        stats: {
-          ...user.stats,
-          ...newStats
-        }
-      };
-      
-      // Update in storage
-      if (localStorage.getItem('user')) {
-        localStorage.setItem('user', JSON.stringify(updatedUser));
-      }
-      if (sessionStorage.getItem('user')) {
-        sessionStorage.setItem('user', JSON.stringify(updatedUser));
-      }
-      
-      setUser(updatedUser);
-      console.log('✅ User stats updated');
-    }
+  const isAdmin = () => {
+    return user?.role === 'admin';
   };
 
-  // Check if user is authenticated
   const isAuthenticated = () => {
     return !!user;
   };
 
-  // Get auth token
   const getToken = () => {
     return localStorage.getItem('token') || sessionStorage.getItem('token');
   };
 
-  // Get user email (useful for API calls)
   const getUserEmail = () => {
     return user?.email || null;
-  };
-
-  // Refresh user data from backend
-  const refreshUserData = async () => {
-    try {
-      const token = getToken();
-      const email = getUserEmail();
-      
-      if (!token || !email) {
-        throw new Error('No token or email found');
-      }
-
-      const response = await fetch(`${API_URL}/user/profile`, {
-        headers: {
-          'user-email': email
-        }
-      });
-
-      const data = await response.json();
-      
-      if (data.success) {
-        updateUser(data.user);
-        return { success: true, user: data.user };
-      } else {
-        throw new Error(data.message || 'Failed to refresh user data');
-      }
-    } catch (error) {
-      console.error('❌ Error refreshing user data:', error);
-      return { success: false, error: error.message };
-    }
   };
 
   const value = {
@@ -240,11 +175,10 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     updateUser,
-    updateUserStats,
-    refreshUserData,
     loading,
     error,
     isAuthenticated,
+    isAdmin,
     getToken,
     getUserEmail
   };
@@ -256,7 +190,6 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
-// Custom hook to use auth context
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {

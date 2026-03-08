@@ -11,7 +11,8 @@ const Login = () => {
   const [formData, setFormData] = useState({
     email: '',
     password: '',
-    rememberMe: false
+    rememberMe: false,
+    isAdmin: false // New admin toggle
   });
 
   const [errors, setErrors] = useState({});
@@ -43,11 +44,20 @@ const Login = () => {
       return;
     }
     setIsLoading(true);
-    const result = await login(formData.email, formData.password, formData.rememberMe);
+    
+    // If admin toggle is checked, use admin login endpoint
+    const loginEndpoint = formData.isAdmin ? 'admin-login' : 'login';
+    
+    const result = await login(formData.email, formData.password, formData.rememberMe, formData.isAdmin);
+    
     if (result.success) {
-      navigate('/home');
+      if (formData.isAdmin) {
+        navigate('/admin/dashboard');
+      } else {
+        navigate('/home');
+      }
     } else {
-      setErrors({ general: 'Invalid email or password' });
+      setErrors({ general: result.error || (formData.isAdmin ? 'Invalid admin credentials' : 'Invalid email or password') });
     }
     setIsLoading(false);
   };
@@ -57,9 +67,25 @@ const Login = () => {
       <div className="auth-card">
         <div className="auth-header">
           <h1>PATH<span className="ai-text">AI</span></h1>
-          <p>Sign in to your account</p>
+          <p>{formData.isAdmin ? 'Admin Sign In' : 'Sign in to your account'}</p>
         </div>
+        
+        {/* Admin Toggle */}
+        <div className="admin-toggle-container">
+          <label className="admin-toggle-label">
+            <input
+              type="checkbox"
+              name="isAdmin"
+              checked={formData.isAdmin}
+              onChange={handleChange}
+              className="admin-toggle-checkbox"
+            />
+            <span className="admin-toggle-text">Login as Admin</span>
+          </label>
+        </div>
+
         {errors.general && <div className="error-message">{errors.general}</div>}
+        
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
             <input
@@ -67,24 +93,26 @@ const Login = () => {
               name="email"
               value={formData.email}
               onChange={handleChange}
-              placeholder="Email"
+              placeholder={formData.isAdmin ? "Admin Email" : "Email"}
               className={errors.email ? 'error' : ''}
               disabled={isLoading}
             />
             {errors.email && <span className="error-text">{errors.email}</span>}
           </div>
+          
           <div className="form-group">
             <input
               type="password"
               name="password"
               value={formData.password}
               onChange={handleChange}
-              placeholder="Password"
+              placeholder={formData.isAdmin ? "Admin Password" : "Password"}
               className={errors.password ? 'error' : ''}
               disabled={isLoading}
             />
             {errors.password && <span className="error-text">{errors.password}</span>}
           </div>
+          
           <div className="form-options">
             <label className="checkbox-label">
               <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} />
@@ -92,13 +120,26 @@ const Login = () => {
             </label>
             <Link to="/forgot-password" className="forgot-link">Forgot?</Link>
           </div>
+          
           <button type="submit" className="auth-button" disabled={isLoading}>
-            {isLoading ? 'Signing in...' : 'Sign In'}
+            {isLoading ? 'Signing in...' : (formData.isAdmin ? 'Admin Sign In' : 'Sign In')}
           </button>
-          <div className="auth-footer">
-            <p>New user? <Link to="/register">Create account</Link></p>
-          </div>
+          
+          {!formData.isAdmin && (
+            <div className="auth-footer">
+              <p>New user? <Link to="/register">Create account</Link></p>
+            </div>
+          )}
         </form>
+
+        {/* Admin Demo Credentials */}
+        {formData.isAdmin && (
+          <div className="demo-credentials">
+            <p>Admin Demo Credentials:</p>
+            <p>Email: admin@pathai.com</p>
+            <p>Password: admin123</p>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -5,21 +5,28 @@ import './Profile.css';
 
 const Profile = () => {
   const navigate = useNavigate();
-  const { user, updateUser, logout, getToken } = useAuth();
+  const { user, updateUser, logout, getToken, getUserEmail } = useAuth();
   const [activeTab, setActiveTab] = useState('profile');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
+  
+  // Profile form state
   const [profileData, setProfileData] = useState({
     name: '',
     email: ''
   });
+  
+  // Password form state
   const [passwordData, setPasswordData] = useState({
     currentPassword: '',
     newPassword: '',
     confirmPassword: ''
   });
+  
+  // Avatar state
   const [avatar, setAvatar] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   // Load user data when component mounts
   useEffect(() => {
@@ -28,7 +35,14 @@ const Profile = () => {
         name: user.name || '',
         email: user.email || ''
       });
-      setAvatarPreview(user.avatar || null);
+      
+      // Set avatar preview from user data if exists - FIXED!
+      if (user.avatar) {
+        console.log('Loading avatar from user:', user.avatar);
+        setAvatarPreview(user.avatar);
+      } else {
+        setAvatarPreview(null);
+      }
     }
   }, [user]);
 
@@ -49,12 +63,28 @@ const Profile = () => {
   const handleAvatarChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      // Validate file type
+      const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif'];
+      if (!validTypes.includes(file.type)) {
+        setMessage({ type: 'error', text: 'Please select a valid image file (JPEG, PNG, GIF)' });
+        return;
+      }
+      
+      // Validate file size (max 5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        setMessage({ type: 'error', text: 'File size must be less than 5MB' });
+        return;
+      }
+
       setAvatar(file);
       const reader = new FileReader();
       reader.onloadend = () => {
         setAvatarPreview(reader.result);
       };
       reader.readAsDataURL(file);
+      
+      // Clear any previous messages
+      setMessage({ type: '', text: '' });
     }
   };
 
@@ -62,20 +92,27 @@ const Profile = () => {
     e.preventDefault();
     setLoading(true);
     setMessage({ type: '', text: '' });
+    setUploadProgress(0);
 
     try {
       const formData = new FormData();
       formData.append('name', profileData.name);
       formData.append('email', profileData.email);
+      
+      // Append avatar if a new one was selected
       if (avatar) {
         formData.append('avatar', avatar);
       }
 
-      const token = getToken();
+      const userEmail = getUserEmail();
+      
+      console.log('Updating profile for:', userEmail);
+      console.log('Avatar file:', avatar);
+
       const response = await fetch('http://localhost:5000/api/user/profile', {
         method: 'PUT',
         headers: {
-          'user-email': user?.email
+          'user-email': userEmail
         },
         body: formData
       });
@@ -83,17 +120,27 @@ const Profile = () => {
       const data = await response.json();
 
       if (data.success) {
+        // Update user data in context and localStorage
         updateUser(data.user);
         setMessage({ type: 'success', text: 'Profile updated successfully!' });
-        setAvatar(null);
+        setAvatar(null); // Clear avatar state after successful upload
+        
+        // Update avatar preview with the new URL from server
+        if (data.user.avatar) {
+          console.log('New avatar URL:', data.user.avatar);
+          setAvatarPreview(data.user.avatar);
+        }
+        
+        console.log('Profile updated successfully:', data.user);
       } else {
         setMessage({ type: 'error', text: data.message || 'Update failed' });
       }
     } catch (error) {
       console.error('Profile update error:', error);
-      setMessage({ type: 'error', text: 'Error connecting to server' });
+      setMessage({ type: 'error', text: 'Error connecting to server. Please try again.' });
     } finally {
       setLoading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -102,6 +149,7 @@ const Profile = () => {
     setLoading(true);
     setMessage({ type: '', text: '' });
 
+    // Validate passwords
     if (passwordData.newPassword !== passwordData.confirmPassword) {
       setMessage({ type: 'error', text: 'New passwords do not match' });
       setLoading(false);
@@ -115,12 +163,13 @@ const Profile = () => {
     }
 
     try {
-      const token = getToken();
+      const userEmail = getUserEmail();
+      
       const response = await fetch('http://localhost:5000/api/user/password', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'user-email': user?.email
+          'user-email': userEmail
         },
         body: JSON.stringify({
           currentPassword: passwordData.currentPassword,
@@ -155,11 +204,12 @@ const Profile = () => {
 
     setLoading(true);
     try {
-      const token = getToken();
+      const userEmail = getUserEmail();
+      
       const response = await fetch('http://localhost:5000/api/user/account', {
         method: 'DELETE',
         headers: {
-          'user-email': user?.email
+          'user-email': userEmail
         }
       });
 
@@ -179,6 +229,15 @@ const Profile = () => {
     }
   };
 
+  // Helper to get full avatar URL
+  const getAvatarUrl = (avatarPath) => {
+    if (!avatarPath) return null;
+    // If it's already a full URL, return it
+    if (avatarPath.startsWith('http')) return avatarPath;
+    // Otherwise, prepend the base URL
+    return `http://localhost:5000${avatarPath}`;
+  };
+
   return (
     <div className="profile-container">
       <div className="profile-header">
@@ -196,12 +255,24 @@ const Profile = () => {
             <div className="avatar-container">
               {avatarPreview ? (
                 <img 
-                  src={avatarPreview} 
+                  src={getAvatarUrl(avatarPreview)} 
                   alt="Profile" 
                   className="avatar-image"
                   onError={(e) => {
-                    e.target.onerror = null;
+                    console.error('Error loading image:', avatarPreview);
                     setAvatarPreview(null);
+                  }}
+                />
+              ) : user?.avatar ? (
+                <img 
+                  src={getAvatarUrl(user.avatar)} 
+                  alt="Profile" 
+                  className="avatar-image"
+                  onError={(e) => {
+                    console.error('Error loading image from user:', user.avatar);
+                    // If fails, show placeholder
+                    e.target.style.display = 'none';
+                    e.target.parentElement.innerHTML = `<div class="avatar-placeholder">${user.name?.charAt(0).toUpperCase()}</div>`;
                   }}
                 />
               ) : (
@@ -245,6 +316,15 @@ const Profile = () => {
             </div>
           )}
 
+          {uploadProgress > 0 && uploadProgress < 100 && (
+            <div className="upload-progress">
+              <div className="progress-bar">
+                <div className="progress-fill" style={{ width: `${uploadProgress}%` }}></div>
+              </div>
+              <p>Uploading: {uploadProgress}%</p>
+            </div>
+          )}
+
           {/* Edit Profile Tab */}
           {activeTab === 'profile' && (
             <div className="tab-content">
@@ -252,13 +332,22 @@ const Profile = () => {
               <form onSubmit={handleProfileUpdate} className="profile-form">
                 <div className="form-group">
                   <label>PROFILE PICTURE</label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleAvatarChange}
-                    className="file-input"
-                  />
-                  <small>Leave empty to keep current picture</small>
+                  <div className="file-input-wrapper">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/jpg,image/png,image/gif"
+                      onChange={handleAvatarChange}
+                      className="file-input"
+                      id="avatar-upload"
+                    />
+                    <label htmlFor="avatar-upload" className="file-input-label">
+                      CHOOSE FILE
+                    </label>
+                    <span className="file-name">
+                      {avatar ? avatar.name : 'No file chosen'}
+                    </span>
+                  </div>
+                  <small>Leave empty to keep current picture. Max size: 5MB</small>
                 </div>
 
                 <div className="form-group">

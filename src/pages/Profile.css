@@ -191,12 +191,74 @@
   letter-spacing: 0.5px;
 }
 
+/* File Input Styles */
+.file-input-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+
 .file-input {
+  width: 0.1px;
+  height: 0.1px;
+  opacity: 0;
+  overflow: hidden;
+  position: absolute;
+  z-index: -1;
+}
+
+.file-input-label {
+  background: #B8860B;
+  color: #000000;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: none;
+  display: inline-block;
+  border-radius: 0;
+}
+
+.file-input-label:hover {
+  background: #DAA520;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 30px rgba(184, 134, 11, 0.3);
+}
+
+.file-name {
+  color: #666;
+  font-size: 14px;
+  margin-left: 10px;
+}
+
+/* Upload Progress */
+.upload-progress {
+  margin-bottom: 30px;
+}
+
+.upload-progress .progress-bar {
   width: 100%;
-  padding: 10px;
-  background: #0a0a0a;
-  border: 1px solid #333;
-  color: #ffffff;
+  height: 4px;
+  background: #333;
+  border-radius: 2px;
+  overflow: hidden;
+  margin-bottom: 5px;
+}
+
+.upload-progress .progress-fill {
+  height: 100%;
+  background: #B8860B;
+  transition: width 0.3s ease;
+}
+
+.upload-progress p {
+  color: #666;
+  font-size: 12px;
+  text-align: right;
 }
 
 .save-btn {
@@ -335,6 +397,16 @@
     min-width: 200px;
     text-align: center;
     padding: 12px 15px;
+  }
+
+  .file-input-wrapper {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .file-name {
+    margin-left: 0;
+    margin-top: 5px;
   }
 }
 
