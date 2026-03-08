@@ -1,0 +1,406 @@
+/* Navbar.css - Complete file with profile button styling */
+
+/* Base Navbar Styles */
+.navbar {
+  background-color: #000000;
+  border-bottom: 1px solid #333;
+  padding: 0;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.navbar-container {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 60px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Logo Styles */
+.navbar-logo {
+  font-size: 24px;
+  font-weight: 500;
+  text-decoration: none;
+  color: #ffffff;
+  letter-spacing: 1px;
+  transition: color 0.3s ease;
+}
+
+.navbar-logo:hover {
+  color: #B8860B;
+}
+
+.ai-text {
+  color: #B8860B;
+  font-weight: 600;
+  margin-left: 2px;
+}
+
+/* Navigation Menu */
+.nav-menu {
+  display: flex;
+  gap: 60px;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.nav-link {
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  transition: all 0.3s ease;
+  position: relative;
+  padding: 5px 0;
+}
+
+/* Underline effect on hover */
+.nav-link::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 1px;
+  background-color: #B8860B;
+  transition: width 0.3s ease;
+}
+
+.nav-link:hover {
+  color: #B8860B;
+}
+
+.nav-link:hover::after {
+  width: 100%;
+}
+
+/* User Section */
+.nav-user {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+/* Profile Button */
+.profile-btn {
+  background: transparent;
+  border: 1px solid #333;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border-radius: 0;
+}
+
+.profile-btn:hover {
+  border-color: #B8860B;
+  background: rgba(184, 134, 11, 0.05);
+}
+
+.profile-initials {
+  width: 30px;
+  height: 30px;
+  background-color: #B8860B;
+  color: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  border-radius: 0;
+}
+
+.profile-text {
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  transition: color 0.3s ease;
+}
+
+.profile-btn:hover .profile-text {
+  color: #B8860B;
+}
+
+.profile-btn:hover .profile-initials {
+  background-color: #DAA520;
+}
+
+/* Logout Button */
+.logout-btn {
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid #333;
+  padding: 8px 20px;
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border-radius: 0;
+}
+
+.logout-btn:hover {
+  border-color: #B8860B;
+  color: #B8860B;
+  background: rgba(184, 134, 11, 0.05);
+}
+
+/* Active Link Styling */
+.nav-link.active {
+  color: #B8860B;
+}
+
+.nav-link.active::after {
+  width: 100%;
+}
+
+/* Focus States for Accessibility */
+.profile-btn:focus-visible,
+.logout-btn:focus-visible,
+.nav-link:focus-visible {
+  outline: 2px solid #B8860B;
+  outline-offset: 2px;
+}
+
+/* Desktop Large */
+@media (max-width: 1200px) {
+  .navbar-container {
+    padding: 0 40px;
+  }
+  
+  .nav-menu {
+    gap: 50px;
+  }
+}
+
+/* Desktop Medium */
+@media (max-width: 1024px) {
+  .navbar-container {
+    padding: 0 30px;
+  }
+  
+  .nav-menu {
+    gap: 40px;
+  }
+  
+  .profile-text {
+    display: inline-block;
+  }
+}
+
+/* Tablet */
+@media (max-width: 768px) {
+  .navbar {
+    height: auto;
+    padding: 15px 0;
+  }
+  
+  .navbar-container {
+    flex-direction: column;
+    gap: 15px;
+    padding: 10px 20px;
+  }
+  
+  .nav-menu {
+    position: static;
+    transform: none;
+    gap: 30px;
+    margin: 10px 0;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  
+  .nav-user {
+    width: 100%;
+    justify-content: center;
+    gap: 15px;
+  }
+  
+  .profile-btn {
+    padding: 6px 12px;
+  }
+  
+  .profile-text {
+    font-size: 12px;
+  }
+  
+  .logout-btn {
+    padding: 6px 15px;
+    font-size: 11px;
+  }
+  
+  .profile-initials {
+    width: 25px;
+    height: 25px;
+    font-size: 12px;
+  }
+}
+
+/* Mobile Landscape */
+@media (max-width: 576px) {
+  .nav-menu {
+    gap: 20px;
+  }
+  
+  .nav-link {
+    font-size: 12px;
+  }
+  
+  .profile-text {
+    display: none; /* Hide text on very small screens, show only icon */
+  }
+  
+  .profile-btn {
+    padding: 6px 10px;
+  }
+  
+  .profile-initials {
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+    margin: 0;
+  }
+}
+
+/* Mobile Portrait */
+@media (max-width: 480px) {
+  .navbar-container {
+    padding: 10px 15px;
+  }
+  
+  .nav-menu {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  
+  .nav-link {
+    font-size: 11px;
+    letter-spacing: 0.5px;
+  }
+  
+  .nav-user {
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+  
+  .profile-btn, .logout-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  
+  .profile-btn {
+    padding: 8px 12px;
+  }
+  
+  .logout-btn {
+    padding: 8px 12px;
+  }
+}
+
+/* Small Mobile */
+@media (max-width: 360px) {
+  .nav-menu {
+    gap: 8px;
+  }
+  
+  .nav-link {
+    font-size: 10px;
+    padding: 3px 0;
+  }
+  
+  .profile-initials {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+}
+
+/* Animation for hover effects */
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.profile-btn:active {
+  animation: pulse 0.3s ease;
+}
+
+/* High Contrast Mode Support */
+@media (prefers-contrast: high) {
+  .navbar {
+    border-bottom: 2px solid #ffffff;
+  }
+  
+  .profile-btn,
+  .logout-btn {
+    border: 2px solid #ffffff;
+  }
+  
+  .profile-initials {
+    background-color: #ffffff;
+    color: #000000;
+    border: 2px solid #000000;
+  }
+}
+
+/* Print Styles */
+@media print {
+  .navbar {
+    display: none;
+  }
+}
+
+/* Smooth Scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Prevent content shift when modal opens */
+body.modal-open {
+  overflow: hidden;
+  padding-right: 15px; /* Prevent layout shift */
+}
+
+/* Custom Scrollbar for Webkit Browsers */
+.navbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.navbar::-webkit-scrollbar-track {
+  background: #1a1a1a;
+}
+
+.navbar::-webkit-scrollbar-thumb {
+  background: #B8860B;
+  border-radius: 0;
+}
+
+.navbar::-webkit-scrollbar-thumb:hover {
+  background: #DAA520;
+}

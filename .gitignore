@@ -1,0 +1,22 @@
+﻿# Environment files
+.env
+.env.*
+server/.env
+.env.local
+.env.development
+.env.production
+
+# Dependencies
+node_modules/
+server/node_modules/
+
+# Build outputs
+build/
+dist/
+
+# Uploads
+server/uploads/
+
+# OS files
+.DS_Store
+Thumbs.db
