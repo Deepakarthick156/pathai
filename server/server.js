@@ -1,668 +1,640 @@
+// server/server.js
 const express = require('express');
+const mongoose = require('mongoose');
 const cors = require('cors');
 const dotenv = require('dotenv');
-const mongoose = require('mongoose');
 const path = require('path');
 const fs = require('fs');
 
 // Load environment variables
 dotenv.config();
 
-// Initialize express
 const app = express();
 
-// Create uploads directories if they don't exist
-const avatarUploadDir = path.join(__dirname, 'uploads/avatars');
-const thumbnailUploadDir = path.join(__dirname, 'uploads/thumbnails');
+// ==================== MIDDLEWARE ====================
 
-if (!fs.existsSync(avatarUploadDir)) {
-  fs.mkdirSync(avatarUploadDir, { recursive: true });
-}
-if (!fs.existsSync(thumbnailUploadDir)) {
-  fs.mkdirSync(thumbnailUploadDir, { recursive: true });
-}
-
-// Updated CORS to accept multiple ports
+// CORS middleware
 app.use(cors({
-  origin: ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002', 'http://localhost:3003'],
+  origin: 'http://localhost:3000',
   credentials: true
 }));
+
+// JSON parsing middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// ==================== CACHE CONTROL MIDDLEWARE ====================
+// Prevent caching for API routes to ensure fresh data
+app.use((req, res, next) => {
+  // Apply to all API routes
+  if (req.path.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Surrogate-Control', 'no-store');
+  }
+  next();
+});
+
+// ==================== FILE UPLOAD SETUP ====================
+
+// Ensure uploads directory exists
+const uploadsDir = path.join(__dirname, 'uploads/avatars');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
 
 // Serve static files from uploads directory
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// MongoDB Connection
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/pathai';
+// ==================== DATABASE CONNECTION ====================
 
-mongoose.connect(MONGODB_URI)
-  .then(() => console.log('✅ Connected to MongoDB'))
-  .catch(err => console.error('❌ MongoDB connection error:', err));
+// Database connection
+mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/pathai')
+.then(() => console.log('✅ MongoDB connected successfully'))
+.catch(err => console.error('❌ MongoDB connection error:', err));
 
-// Import Models
-const User = require('./models/User');
-const Course = require('./models/Course');
-const Quiz = require('./models/Quiz');
-const QuizResult = require('./models/QuizResult');
+// ==================== ROUTES ====================
 
-// Import AI Quiz Generator
-const { generateQuizQuestions } = require('./services/aiQuizGenerator');
+// Import routes
+const authRoutes = require('./routes/auth');
+const courseRoutes = require('./routes/courses');
+const quizRoutes = require('./routes/quiz');
+const progressRoutes = require('./routes/progress');
+const userRoutes = require('./routes/user');
+const adminRoutes = require('./routes/admin');
+const activityRoutes = require('./routes/activity');
+const enrollmentRoutes = require('./routes/enrollment');
 
-// Middleware to check if user is admin
-const isAdmin = async (req, res, next) => {
-  try {
-    const userEmail = req.headers['user-email'];
-    if (!userEmail) {
-      return res.status(401).json({ success: false, message: 'No user email provided' });
-    }
-    
-    const user = await User.findOne({ email: userEmail });
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-    
-    if (user.role !== 'admin') {
-      return res.status(403).json({ success: false, message: 'Access denied. Admin only.' });
-    }
-    
-    req.user = user;
-    next();
-  } catch (error) {
-    console.error('Admin auth error:', error);
-    res.status(500).json({ success: false, message: 'Authentication failed' });
-  }
-};
+// Use routes
+app.use('/api/auth', authRoutes);
+app.use('/api/courses', courseRoutes);
+app.use('/api/quiz', quizRoutes);
+app.use('/api/progress', progressRoutes);
+app.use('/api/user', userRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/activity', activityRoutes);
+app.use('/api/enrollment', enrollmentRoutes);
 
-// Test route
-app.get('/', (req, res) => {
+// ==================== HEALTH CHECK ====================
+app.get('/api/health', (req, res) => {
   res.json({ 
-    message: '🚀 PATHAI Backend Server is Running!',
-    version: '1.0.0',
-    status: 'online',
-    database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-    endpoints: {
-      test: 'GET /api/test',
-      courses: 'GET /api/courses',
-      courseById: 'GET /api/courses/:id',
-      quiz: 'GET /api/quiz/:courseId',
-      register: 'POST /api/auth/register',
-      login: 'POST /api/auth/login',
-      profile: 'GET/PUT /api/user/profile',
-      password: 'PUT /api/user/password',
-      account: 'DELETE /api/user/account',
-      admin: {
-        createCourse: 'POST /api/admin/courses',
-        updateCourse: 'PUT /api/admin/courses/:id',
-        deleteCourse: 'DELETE /api/admin/courses/:id',
-        getAllUsers: 'GET /api/admin/users',
-        getUserStats: 'GET /api/admin/users/stats',
-        updateQuiz: 'PUT /api/admin/quiz/:courseId',
-        popularCourses: 'GET /api/courses/analytics/popular'
-      }
-    }
-  });
-});
-
-// Test API endpoint
-app.get('/api/test', (req, res) => {
-  res.json({
-    success: true,
-    message: 'API is working!',
+    success: true, 
+    message: 'Server is running',
     timestamp: new Date().toISOString(),
-    database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
     environment: process.env.NODE_ENV || 'development'
   });
 });
 
-// ==================== PUBLIC COURSE ROUTES ====================
-
-// Get all active courses
-app.get('/api/courses', async (req, res) => {
+// ==================== GENERATE LEARNING PATH ====================
+app.post('/api/generate-learning-path', async (req, res) => {
   try {
-    const courses = await Course.find({ isActive: true }).sort({ popularity: -1, id: 1 });
-    res.json({
-      success: true,
-      count: courses.length,
-      data: courses
-    });
-  } catch (error) {
-    console.error('Error fetching courses:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching courses',
-      error: error.message
-    });
-  }
-});
-
-// Get single course by ID
-app.get('/api/courses/:id', async (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    const course = await Course.findOne({ id: id, isActive: true });
+    const { courseId, courseTitle, userId, quizResults, overallScore, strengths, weaknesses } = req.body;
     
-    if (!course) {
-      return res.status(404).json({
-        success: false,
-        message: 'Course not found'
-      });
-    }
-    
-    // Increment popularity when course is viewed
-    course.popularity += 1;
-    await course.save();
-    
-    res.json({
-      success: true,
-      data: course
-    });
-  } catch (error) {
-    console.error('Error fetching course:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching course',
-      error: error.message
-    });
-  }
-});
-
-// Increment enrollment (public)
-app.post('/api/courses/:id/enroll', async (req, res) => {
-  try {
-    const courseId = parseInt(req.params.id);
-    const course = await Course.findOne({ id: courseId });
-    
-    if (!course) {
-      return res.status(404).json({
-        success: false,
-        message: 'Course not found'
-      });
+    // Determine level based on score
+    let level = 'Beginner';
+    if (overallScore >= 70 && overallScore < 85) {
+      level = 'Intermediate';
+    } else if (overallScore >= 85) {
+      level = 'Advanced';
     }
 
-    course.enrolledCount += 1;
-    course.popularity += 2;
-    await course.save();
-
+    // Generate learning modules based on level and course
+    const learningPath = generateLearningModules(courseTitle, level, strengths, weaknesses);
+    
     res.json({
       success: true,
-      message: 'Enrollment successful',
-      data: { enrolledCount: course.enrolledCount }
+      learningPath,
+      level,
+      overallScore
     });
   } catch (error) {
-    console.error('Error enrolling in course:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error enrolling in course',
-      error: error.message
-    });
+    console.error('Error generating learning path:', error);
+    res.status(500).json({ success: false, message: 'Error generating learning path' });
   }
 });
 
-// Get popular courses (public)
-app.get('/api/courses/analytics/popular', async (req, res) => {
-  try {
-    const popularCourses = await Course.find({ isActive: true })
-      .sort({ popularity: -1, enrolledCount: -1 })
-      .limit(10)
-      .select('title category enrolledCount popularity rating thumbnail');
-
-    res.json({
-      success: true,
-      data: popularCourses
-    });
-  } catch (error) {
-    console.error('Error fetching popular courses:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching popular courses',
-      error: error.message
-    });
-  }
-});
-
-// ==================== ADMIN ROUTES ====================
-
-// Get all users (admin only)
-app.get('/api/admin/users', isAdmin, async (req, res) => {
-  try {
-    const users = await User.find().select('-password');
-    res.json({
-      success: true,
-      count: users.length,
-      data: users
-    });
-  } catch (error) {
-    console.error('Error fetching users:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching users',
-      error: error.message
-    });
-  }
-});
-
-// Get user statistics (admin only)
-app.get('/api/admin/users/stats', isAdmin, async (req, res) => {
-  try {
-    const totalUsers = await User.countDocuments();
-    const adminCount = await User.countDocuments({ role: 'admin' });
-    const userCount = await User.countDocuments({ role: 'user' });
-    const newUsersThisMonth = await User.countDocuments({
-      registeredAt: { $gte: new Date(new Date().setDate(1)) }
-    });
-
-    res.json({
-      success: true,
-      data: {
-        totalUsers,
-        adminCount,
-        userCount,
-        newUsersThisMonth
+// Helper function to generate learning modules
+function generateLearningModules(courseTitle, level, strengths, weaknesses) {
+  const modules = [];
+  
+  if (level === 'Beginner') {
+    modules.push(
+      {
+        week: 1,
+        title: `${courseTitle} Fundamentals`,
+        topics: [
+          'Introduction to core concepts',
+          'Basic terminology and principles',
+          'Setting up your development environment'
+        ],
+        resources: [
+          'Official documentation',
+          'Beginner tutorials',
+          'Hands-on exercises'
+        ]
+      },
+      {
+        week: 2,
+        title: 'Building Strong Foundations',
+        topics: [
+          'Core syntax and structure',
+          'Basic operations and functions',
+          'Simple projects and exercises'
+        ],
+        resources: [
+          'Interactive coding exercises',
+          'Beginner projects',
+          'Code reviews'
+        ]
+      },
+      {
+        week: 3,
+        title: 'Practical Applications',
+        topics: [
+          'Real-world examples',
+          'Problem-solving techniques',
+          'Best practices and common patterns'
+        ],
+        resources: [
+          'Mini-projects',
+          'Peer programming sessions',
+          'Online communities'
+        ]
       }
-    });
-  } catch (error) {
-    console.error('Error fetching user stats:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching user stats',
-      error: error.message
-    });
-  }
-});
-
-// Create new course with auto-generated AI quiz (admin only)
-app.post('/api/admin/courses', isAdmin, async (req, res) => {
-  try {
-    const { title, description, icon, category, level, duration, modules } = req.body;
-
-    if (!title || !description || !category) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide title, description, and category'
-      });
-    }
-
-    // Get the last course id
-    const lastCourse = await Course.findOne().sort({ id: -1 });
-    const newId = lastCourse ? lastCourse.id + 1 : 1;
-
-    // Create new course
-    const newCourse = new Course({
-      id: newId,
-      title,
-      description,
-      icon: icon || '📚',
-      category,
-      level: level || 'Beginner',
-      duration: duration || '4 weeks',
-      modules: modules || [],
-      isActive: true,
-      popularity: 0,
-      enrolledCount: 0,
-      rating: 0,
-      createdBy: req.user._id
-    });
-
-    await newCourse.save();
-    console.log(`✅ Course created: ${title} (ID: ${newId})`);
-
-    // 🎯 GENERATE 5 AI QUIZ QUESTIONS
-    let quizQuestions = [];
-    try {
-      console.log(`🤖 Generating AI quiz for: ${title}...`);
-      quizQuestions = await generateQuizQuestions(title, description, 5);
-      console.log(`✅ AI generated ${quizQuestions.length} questions`);
-    } catch (quizError) {
-      console.error('❌ AI generation failed, using fallback:', quizError);
-      const { getFallbackQuestions } = require('./services/aiQuizGenerator');
-      quizQuestions = getFallbackQuestions(title, description, 5);
-    }
-
-    // Create quiz with generated questions
-    const newQuiz = new Quiz({
-      courseId: newId,
-      courseName: title,
-      questions: quizQuestions,
-      createdBy: req.user._id,
-      isActive: true
-    });
-    
-    await newQuiz.save();
-    console.log(`✅ Quiz saved with ${quizQuestions.length} questions for course: ${title}`);
-
-    res.status(201).json({
-      success: true,
-      message: 'Course created successfully with AI-generated quiz!',
-      data: newCourse
-    });
-  } catch (error) {
-    console.error('Error creating course:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error creating course',
-      error: error.message
-    });
-  }
-});
-
-// Update course (admin only)
-app.put('/api/admin/courses/:id', isAdmin, async (req, res) => {
-  try {
-    const courseId = parseInt(req.params.id);
-    const { title, description, icon, category, level, duration, modules, isActive } = req.body;
-
-    const course = await Course.findOne({ id: courseId });
-    if (!course) {
-      return res.status(404).json({
-        success: false,
-        message: 'Course not found'
-      });
-    }
-
-    if (title) course.title = title;
-    if (description) course.description = description;
-    if (icon) course.icon = icon;
-    if (category) course.category = category;
-    if (level) course.level = level;
-    if (duration) course.duration = duration;
-    if (modules) course.modules = modules;
-    if (isActive !== undefined) course.isActive = isActive;
-
-    await course.save();
-
-    // If title changed, update quiz course name
-    if (title) {
-      await Quiz.findOneAndUpdate(
-        { courseId },
-        { courseName: title }
-      );
-    }
-
-    res.json({
-      success: true,
-      message: 'Course updated successfully',
-      data: course
-    });
-  } catch (error) {
-    console.error('Error updating course:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error updating course',
-      error: error.message
-    });
-  }
-});
-
-// Delete course (admin only)
-app.delete('/api/admin/courses/:id', isAdmin, async (req, res) => {
-  try {
-    const courseId = parseInt(req.params.id);
-    
-    // Delete course
-    await Course.deleteOne({ id: courseId });
-    
-    // Also delete associated quiz
-    await Quiz.deleteOne({ courseId });
-
-    res.json({
-      success: true,
-      message: 'Course and associated quiz deleted successfully'
-    });
-  } catch (error) {
-    console.error('Error deleting course:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error deleting course',
-      error: error.message
-    });
-  }
-});
-
-// ==================== QUIZ ROUTES ====================
-
-// Get quiz for a course
-app.get('/api/quiz/:courseId', async (req, res) => {
-  try {
-    const courseId = parseInt(req.params.courseId);
-    const quiz = await Quiz.findOne({ courseId, isActive: true });
-    
-    if (!quiz) {
-      return res.json({
-        success: true,
-        data: { questions: [] }
-      });
-    }
-    
-    res.json({
-      success: true,
-      data: quiz
-    });
-  } catch (error) {
-    console.error('Error fetching quiz:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching quiz',
-      error: error.message
-    });
-  }
-});
-
-// Update quiz (admin only)
-app.put('/api/admin/quiz/:courseId', isAdmin, async (req, res) => {
-  try {
-    const courseId = parseInt(req.params.courseId);
-    const { questions } = req.body;
-    
-    const quiz = await Quiz.findOne({ courseId });
-    if (!quiz) {
-      return res.status(404).json({
-        success: false,
-        message: 'Quiz not found'
-      });
-    }
-    
-    quiz.questions = questions;
-    await quiz.save();
-    
-    res.json({
-      success: true,
-      message: 'Quiz updated successfully',
-      data: quiz
-    });
-  } catch (error) {
-    console.error('Error updating quiz:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error updating quiz',
-      error: error.message
-    });
-  }
-});
-
-// ==================== AUTH ROUTES ====================
-
-// Register endpoint
-app.post('/api/auth/register', async (req, res) => {
-  try {
-    const { name, email, password } = req.body;
-    
-    if (!name || !email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide all fields'
-      });
-    }
-    
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: 'User already exists'
-      });
-    }
-    
-    const newUser = new User({
-      name,
-      email,
-      password,
-      role: 'user',
-      avatar: null,
-      memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-      registeredAt: new Date().toISOString(),
-      stats: {
-        quizzesTaken: 0,
-        quizzesPassed: 0,
-        topicsCompleted: 0,
-        currentStreak: 0,
-        longestStreak: 0,
-        totalHours: 0,
-        rank: 'Beginner Learner'
+    );
+  } else if (level === 'Intermediate') {
+    modules.push(
+      {
+        week: 1,
+        title: 'Advanced Concepts',
+        topics: [
+          'Advanced features and patterns',
+          'Performance optimization techniques',
+          'Design patterns and architecture'
+        ],
+        resources: [
+          'Advanced tutorials',
+          'Open source contributions',
+          'Technical blogs and articles'
+        ]
+      },
+      {
+        week: 2,
+        title: 'Project Development',
+        topics: [
+          'Building complete applications',
+          'Testing and debugging strategies',
+          'Deployment and DevOps practices'
+        ],
+        resources: [
+          'Real-world projects',
+          'Code optimization techniques',
+          'Documentation best practices'
+        ]
+      },
+      {
+        week: 3,
+        title: 'Integration & Best Practices',
+        topics: [
+          'Integrating with other technologies',
+          'Industry standards and conventions',
+          'Code reviews and refactoring'
+        ],
+        resources: [
+          'API integration',
+          'Performance testing',
+          'Security best practices'
+        ]
       }
-    });
-    
-    await newUser.save();
-    
-    const token = 'user-token-' + Date.now();
-    
-    res.status(201).json({
-      success: true,
-      message: 'User registered successfully',
-      token,
-      user: {
-        id: newUser._id,
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role,
-        avatar: newUser.avatar,
-        memberSince: newUser.memberSince,
-        registeredAt: newUser.registeredAt,
-        stats: newUser.stats
+    );
+  } else if (level === 'Advanced') {
+    modules.push(
+      {
+        week: 1,
+        title: 'Expert Topics',
+        topics: [
+          'Advanced algorithms and data structures',
+          'System design and architecture',
+          'Scalability and performance'
+        ],
+        resources: [
+          'Research papers',
+          'Expert talks and conferences',
+          'Advanced workshops'
+        ]
+      },
+      {
+        week: 2,
+        title: 'Specialization',
+        topics: [
+          'Deep dive into specific areas',
+          'Cutting-edge technologies',
+          'Innovation and research'
+        ],
+        resources: [
+          'Specialized courses',
+          'Conference talks',
+          'Industry expert mentorship'
+        ]
+      },
+      {
+        week: 3,
+        title: 'Mastery & Contribution',
+        topics: [
+          'Complex system development',
+          'Open source leadership',
+          'Teaching and mentoring others'
+        ],
+        resources: [
+          'Large-scale projects',
+          'Mentoring opportunities',
+          'Technical writing and speaking'
+        ]
       }
-    });
-  } catch (error) {
-    console.error('Registration error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Registration failed',
-      error: error.message
-    });
+    );
   }
-});
 
-// Login endpoint (handles both user and admin)
-app.post('/api/auth/login', async (req, res) => {
+  return {
+    modules,
+    totalWeeks: modules.length,
+    level,
+    courseTitle
+  };
+}
+
+// ==================== SAVE LEARNING PATH ====================
+app.post('/api/save-learning-path', async (req, res) => {
   try {
-    const { email, password, isAdmin } = req.body;
+    const { 
+      userId,
+      courseId,
+      courseTitle,
+      level,
+      overallScore,
+      strengths,
+      weaknesses,
+      learningPath,
+      quizResults
+    } = req.body;
+
+    console.log('📝 Saving learning path for user:', userId);
+    console.log('📚 Course:', courseTitle);
+    console.log('🎯 Level:', level);
+
+    const UserProgress = require('./models/UserProgress');
     
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide email and password'
-      });
-    }
+    // Check if progress already exists
+    let progress = await UserProgress.findOne({ userId, courseId });
     
-    // Check for admin login
-    if (isAdmin) {
-      const adminUser = await User.findOne({ email, role: 'admin' });
+    if (progress) {
+      // Update existing progress
+      progress.level = level;
+      progress.modules = learningPath.weeks;
+      progress.lastAccessed = new Date();
+      progress.quizScores = quizResults.map(q => ({
+        quizId: q.quizId,
+        quizTitle: q.quizTitle,
+        score: q.score,
+        totalQuestions: q.totalQuestions,
+        percentage: q.score,
+        passed: q.score >= 60,
+        completedAt: new Date()
+      }));
       
-      if (adminUser && adminUser.password === password) {
-        const token = 'admin-token-' + Date.now();
-        return res.json({
-          success: true,
-          message: 'Admin login successful',
-          token,
-          user: {
-            id: adminUser._id,
-            name: adminUser.name,
-            email: adminUser.email,
-            role: adminUser.role,
-            avatar: adminUser.avatar,
-            memberSince: adminUser.memberSince,
-            registeredAt: adminUser.registeredAt,
-            stats: adminUser.stats
-          }
-        });
-      } else {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid admin credentials'
-        });
-      }
-    }
-    
-    // Regular user login
-    const user = await User.findOne({ email, role: 'user' });
-    
-    if (!user || user.password !== password) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid email or password'
+      await progress.save();
+      console.log('✅ Progress updated');
+    } else {
+      // Calculate total topics
+      let totalTopics = 0;
+      learningPath.weeks.forEach(week => {
+        totalTopics += week.topics?.length || 0;
       });
+
+      // Create new progress
+      progress = new UserProgress({
+        userId,
+        courseId,
+        courseName: courseTitle,
+        level,
+        status: 'in-progress',
+        progress: 0,
+        modules: learningPath.weeks.map((week, index) => ({
+          week: week.week || index + 1,
+          title: week.title,
+          focus: week.focus || 'Master the concepts',
+          status: index === 0 ? 'available' : 'locked',
+          progress: 0,
+          topics: week.topics?.map(topic => ({
+            topicId: topic.id || `week${index + 1}-topic${Math.random()}`,
+            topicName: topic.name,
+            description: topic.description || `Learn and master ${topic.name}`,
+            completed: false,
+            quizPassed: false,
+            quizScore: 0,
+            quizAttempts: 0,
+            videos: generateVideosForTopic(topic.name, courseTitle),
+            articles: generateArticlesForTopic(topic.name, courseTitle),
+            docs: generateDocsForTopic(topic.name, courseTitle),
+            quizQuestions: generate20QuizQuestions(topic.name, courseTitle, index + 1)
+          })) || [],
+          practicalTasks: week.practicalTasks?.map(task => ({
+            name: task.name,
+            description: task.description,
+            difficulty: task.difficulty || 'Intermediate',
+            timeEstimate: task.timeEstimate || '3-4 hours',
+            completed: false
+          })) || []
+        })),
+        startedAt: new Date(),
+        lastAccessed: new Date(),
+        estimatedTime: '3 weeks',
+        totalTopicsCount: totalTopics,
+        completedTopicsCount: 0,
+        quizScores: quizResults.map(q => ({
+          quizId: q.quizId,
+          quizTitle: q.quizTitle,
+          score: q.score,
+          totalQuestions: q.totalQuestions,
+          percentage: q.score,
+          passed: q.score >= 60,
+          completedAt: new Date()
+        }))
+      });
+      
+      await progress.save();
+      console.log('✅ New progress created');
     }
+
+    // Update user stats
+    const User = require('./models/User');
+    const user = await User.findById(userId);
     
-    const token = 'user-token-' + Date.now();
-    
+    if (user) {
+      user.stats.quizzesTaken = (user.stats.quizzesTaken || 0) + quizResults.length;
+      user.stats.quizzesPassed = (user.stats.quizzesPassed || 0) + quizResults.filter(q => q.score >= 60).length;
+      
+      // Update rank based on level
+      if (level === 'Beginner') user.stats.rank = 'Beginner Learner';
+      else if (level === 'Intermediate') user.stats.rank = 'Intermediate Learner';
+      else if (level === 'Advanced') user.stats.rank = 'Advanced Learner';
+      
+      await user.save();
+    }
+
     res.json({
       success: true,
-      message: 'Login successful',
-      token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        avatar: user.avatar,
-        memberSince: user.memberSince,
-        registeredAt: user.registeredAt,
-        stats: user.stats
+      message: 'Learning path saved successfully',
+      data: {
+        progressId: progress._id,
+        level,
+        overallScore
       }
     });
+
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Login failed',
-      error: error.message
+    console.error('❌ Error saving learning path:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Error saving learning path',
+      error: error.message 
     });
   }
 });
 
-// Error handler
+// ==================== HELPER FUNCTIONS FOR LEARNING PATH ====================
+
+// Generate videos for a topic
+function generateVideosForTopic(topicName, courseTitle) {
+  const searchQueries = [
+    `${topicName} tutorial for beginners`,
+    `${topicName} advanced concepts`,
+    `${courseTitle} ${topicName} crash course`,
+    `learn ${topicName} step by step`,
+    `${topicName} practical examples`
+  ];
+  
+  return searchQueries.map((query, index) => ({
+    id: index + 1,
+    title: getVideoTitle(topicName, index),
+    url: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+    thumbnail: `https://img.youtube.com/vi/default/mqdefault.jpg`,
+    duration: getVideoDuration(index),
+    channel: getVideoChannel(index)
+  }));
+}
+
+function getVideoTitle(topicName, index) {
+  const titles = [
+    `${topicName} Complete Beginner Tutorial`,
+    `Advanced ${topicName} Concepts Explained`,
+    `${topicName} Crash Course`,
+    `Learn ${topicName} Step by Step`,
+    `${topicName} Real-World Examples`
+  ];
+  return titles[index] || `${topicName} Tutorial`;
+}
+
+function getVideoDuration(index) {
+  const durations = ['15 min', '20 min', '25 min', '18 min', '22 min'];
+  return durations[index] || '20 min';
+}
+
+function getVideoChannel(index) {
+  const channels = ['Programming Hub', 'Tech Academy', 'Code School', 'Dev University', 'LearnIT'];
+  return channels[index] || 'YouTube Learning';
+}
+
+// Generate articles for a topic
+function generateArticlesForTopic(topicName, courseTitle) {
+  return [
+    {
+      id: 1,
+      title: `Complete Guide to ${topicName}`,
+      url: `https://www.freecodecamp.org/news/search?query=${encodeURIComponent(topicName)}`,
+      source: 'freeCodeCamp',
+      readTime: '10 min'
+    },
+    {
+      id: 2,
+      title: `${topicName} Explained with Examples`,
+      url: `https://developer.mozilla.org/en-US/search?q=${encodeURIComponent(topicName)}`,
+      source: 'MDN Web Docs',
+      readTime: '8 min'
+    },
+    {
+      id: 3,
+      title: `Understanding ${topicName} in ${courseTitle}`,
+      url: `https://dev.to/search?q=${encodeURIComponent(topicName)}`,
+      source: 'DEV Community',
+      readTime: '12 min'
+    },
+    {
+      id: 4,
+      title: `${topicName} Best Practices`,
+      url: `https://www.w3schools.com/exercises/index.php`,
+      source: 'W3Schools',
+      readTime: '15 min'
+    }
+  ];
+}
+
+// Generate documentation links
+function generateDocsForTopic(topicName, courseTitle) {
+  return [
+    {
+      id: 1,
+      title: `Official ${topicName} Documentation`,
+      url: `https://www.google.com/search?q=${encodeURIComponent(topicName + ' official documentation')}`,
+      type: 'Official Docs'
+    },
+    {
+      id: 2,
+      title: `${topicName} API Reference`,
+      url: `https://www.google.com/search?q=${encodeURIComponent(topicName + ' API reference')}`,
+      type: 'API Reference'
+    },
+    {
+      id: 3,
+      title: `${topicName} GitHub Repository`,
+      url: `https://github.com/search?q=${encodeURIComponent(topicName)}`,
+      type: 'GitHub'
+    }
+  ];
+}
+
+// Generate 20 quiz questions
+function generate20QuizQuestions(topicName, courseTitle, weekNum) {
+  const questions = [];
+  
+  // 7 Beginner Questions
+  for (let i = 1; i <= 7; i++) {
+    questions.push({
+      id: i,
+      question: `Beginner ${i}: What is the basic concept of ${topicName}?`,
+      options: [
+        `A fundamental building block in ${courseTitle}`,
+        `An advanced feature only for experts`,
+        `Not related to ${courseTitle}`,
+        `A design pattern`
+      ],
+      correct: 0,
+      difficulty: 'Beginner',
+      explanation: `${topicName} is a core concept that forms the foundation for understanding ${courseTitle}.`
+    });
+  }
+  
+  // 6 Intermediate Questions
+  for (let i = 8; i <= 13; i++) {
+    questions.push({
+      id: i,
+      question: `Intermediate ${i-7}: How do you apply ${topicName} in real-world projects?`,
+      options: [
+        `Through practical implementation and best practices`,
+        `Only in theory`,
+        `Never in real projects`,
+        `Only in exams`
+      ],
+      correct: 0,
+      difficulty: 'Intermediate',
+      explanation: `${topicName} is applied through hands-on coding, following industry patterns and practices.`
+    });
+  }
+  
+  // 7 Advanced Questions
+  for (let i = 14; i <= 20; i++) {
+    questions.push({
+      id: i,
+      question: `Advanced ${i-13}: What are the performance implications of ${topicName}?`,
+      options: [
+        `Affects application performance and scalability`,
+        `No impact on performance`,
+        `Only affects memory`,
+        `Only affects network`
+      ],
+      correct: 0,
+      difficulty: 'Advanced',
+      explanation: `Understanding ${topicName} helps optimize performance and build scalable applications.`
+    });
+  }
+  
+  return questions;
+}
+
+// ==================== YOUTUBE SEARCH ====================
+app.post('/api/search-youtube', async (req, res) => {
+  try {
+    const { query, maxResults = 6 } = req.body;
+    const API_KEY = process.env.REACT_APP_YOUTUBE_API_KEY;
+    
+    if (!API_KEY) {
+      return res.json({ 
+        success: true, 
+        searchUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+        videos: [] 
+      });
+    }
+
+    const response = await fetch(
+      `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=${maxResults}&q=${encodeURIComponent(query)}&type=video&key=${API_KEY}`
+    );
+    
+    const data = await response.json();
+    
+    if (data.items) {
+      const videos = data.items.map(item => ({
+        id: item.id.videoId,
+        title: item.snippet.title,
+        channel: item.snippet.channelTitle,
+        thumbnail: item.snippet.thumbnails.medium.url,
+        url: `https://www.youtube.com/watch?v=${item.id.videoId}`
+      }));
+      res.json({ success: true, videos });
+    } else {
+      res.json({ 
+        success: true, 
+        videos: [], 
+        searchUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}` 
+      });
+    }
+  } catch (error) {
+    console.error('Error fetching YouTube videos:', error);
+    res.json({ 
+      success: true, 
+      searchUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(req.body.query || 'tutorial')}`,
+      videos: [] 
+    });
+  }
+});
+
+// ==================== ERROR HANDLING MIDDLEWARE ====================
 app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({
-    success: false,
+  console.error('❌ Server error:', err.stack);
+  res.status(500).json({ 
+    success: false, 
     message: 'Something went wrong!',
-    error: err.message
+    error: process.env.NODE_ENV === 'development' ? err.message : undefined
   });
 });
 
-// 404 handler
+// ==================== 404 HANDLER ====================
 app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: 'Route not found'
+  res.status(404).json({ 
+    success: false, 
+    message: 'Endpoint not found' 
   });
 });
 
-// Start server
+// ==================== START SERVER ====================
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
-  console.log(`✅ Server running on http://localhost:${PORT}`);
-  console.log(`📝 Test endpoints:`);
-  console.log(`   - GET  http://localhost:${PORT}/api/test`);
-  console.log(`   - GET  http://localhost:${PORT}/api/courses`);
-  console.log(`   - GET  http://localhost:${PORT}/api/quiz/:courseId`);
-  console.log(`   - POST http://localhost:${PORT}/api/auth/register`);
-  console.log(`   - POST http://localhost:${PORT}/api/auth/login`);
-  console.log(`   - GET  http://localhost:${PORT}/api/admin/users (admin only)`);
-  console.log(`   - GET  http://localhost:${PORT}/api/admin/users/stats (admin only)`);
-  console.log(`   - POST http://localhost:${PORT}/api/admin/courses (admin only)`);
-  console.log(`   - PUT  http://localhost:${PORT}/api/admin/courses/:id (admin only)`);
-  console.log(`   - DELETE http://localhost:${PORT}/api/admin/courses/:id (admin only)`);
-  console.log(`   - PUT  http://localhost:${PORT}/api/admin/quiz/:courseId (admin only)`);
-  console.log(`\n🔑 Admin credentials:`);
-  console.log(`   Email: admin@pathai.com`);
-  console.log(`   Password: admin123`);
+  console.log(`🚀 Server running on port ${PORT}`);
+  console.log(`📡 API available at http://localhost:${PORT}/api`);
+  console.log(`🩺 Health check: http://localhost:${PORT}/api/health`);
+  console.log(`📁 Uploads directory: ${uploadsDir}`);
+  console.log(`🔧 Cache control enabled for API routes`);
+  console.log(`📊 Activity tracking enabled - 10 minutes required for active day`);
+  console.log(`📚 Enrollment routes enabled`);
 });
+
+module.exports = app;

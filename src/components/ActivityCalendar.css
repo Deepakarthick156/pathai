@@ -1,0 +1,274 @@
+/* src/components/ActivityCalendar.css */
+.activity-calendar {
+  background: #ffffff;
+  border: 1px solid #e1e4e8;
+  border-radius: 6px;
+  padding: 20px;
+  margin: 20px 0;
+  color: #24292e;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.calendar-header {
+  margin-bottom: 20px;
+}
+
+.stats-line {
+  font-size: 14px;
+  color: #24292e;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.active-days, .max-streak, .current-streak {
+  font-weight: 500;
+}
+
+.separator {
+  color: #d1d5da;
+}
+
+.today-progress {
+  font-size: 13px;
+  color: #586069;
+  padding: 8px 0;
+  border-bottom: 1px solid #e1e4e8;
+  margin-bottom: 16px;
+}
+
+.today-active {
+  color: #216e39;
+  font-weight: 500;
+}
+
+.today-inactive {
+  color: #cb2431;
+}
+
+.calendar-scroll {
+  overflow-x: auto;
+  margin-bottom: 20px;
+}
+
+/* Months container - flex for horizontal layout */
+.months-container {
+  display: flex;
+  gap: 30px; /* Space between months */
+  padding: 4px 0;
+}
+
+.month-wrapper {
+  display: flex;
+  flex-direction: column;
+  min-width: 210px; /* 7 cells * 30px */
+}
+
+.month-header {
+  font-size: 14px;
+  font-weight: 600;
+  color: #586069;
+  padding: 8px 0;
+  text-align: center;
+  border-bottom: 2px solid #e1e4e8;
+  margin-bottom: 8px;
+}
+
+.weekdays-row {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.weekday-cell {
+  width: 28px;
+  height: 20px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #959da5;
+  text-align: center;
+  line-height: 20px;
+}
+
+.month-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.week-row {
+  display: flex;
+  gap: 2px;
+}
+
+.day-cell {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.activity-square {
+  width: 26px;
+  height: 26px;
+  border-radius: 3px;
+  position: relative;
+  cursor: pointer;
+  transition: all 0.1s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.activity-square.today {
+  border: 2px solid #0366d6;
+  box-shadow: 0 0 3px #0366d6;
+}
+
+.activity-square:hover {
+  transform: scale(1.1);
+  border: 1px solid #0366d6;
+  z-index: 10;
+}
+
+.day-number {
+  font-size: 10px;
+  color: #24292e;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.empty-square {
+  width: 26px;
+  height: 26px;
+  background: transparent;
+}
+
+.month-spacer {
+  width: 30px; /* Additional spacing between months */
+  height: 100%;
+}
+
+.tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #24292e;
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+  z-index: 1000;
+  margin-bottom: 6px;
+  pointer-events: none;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 4px;
+  border-style: solid;
+  border-color: #24292e transparent transparent transparent;
+}
+
+.calendar-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #586069;
+}
+
+.legend-colors {
+  display: flex;
+  gap: 2px;
+}
+
+.color-box {
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+}
+
+.activity-calendar-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+}
+
+.loading-spinner-small {
+  width: 24px;
+  height: 24px;
+  border: 2px solid #e1e4e8;
+  border-top-color: #0366d6;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 768px) {
+  .activity-calendar {
+    padding: 12px;
+  }
+  
+  .stats-line {
+    font-size: 12px;
+  }
+  
+  .months-container {
+    gap: 20px;
+  }
+  
+  .month-wrapper {
+    min-width: 182px; /* 7 cells * 26px */
+  }
+  
+  .weekday-cell {
+    width: 24px;
+    font-size: 10px;
+  }
+  
+  .day-cell {
+    width: 24px;
+    height: 24px;
+  }
+  
+  .activity-square {
+    width: 22px;
+    height: 22px;
+  }
+  
+  .day-number {
+    font-size: 9px;
+  }
+  
+  .empty-square {
+    width: 22px;
+    height: 22px;
+  }
+  
+  .month-spacer {
+    width: 20px;
+  }
+}

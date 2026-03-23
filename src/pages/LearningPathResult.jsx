@@ -1,256 +1,572 @@
+// src/pages/LearningPathResult.jsx
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { generateLearningPath } from '../services/aiServices';
-import VideoSuggestions from '../components/learning/VideoSuggestions';
+import { useAuth } from '../contexts/AuthContext';
+import Navbar from '../components/layout/Navbar';
+import Footer from '../components/layout/Footer';
 import './LearningPathResult.css';
 
 const LearningPathResult = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { courseName, score, totalQuestions, quizResults } = location.state || {};
-  
+  const { getToken } = useAuth();
+  const { course, fromHome, fromDashboard, review, refresh } = location.state || {};
+
   const [learningPath, setLearningPath] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [expandedModule, setExpandedModule] = useState(null);
-  const [error, setError] = useState(null);
+  const [expandedWeek, setExpandedWeek] = useState(1);
+  const [enrolledProgress, setEnrolledProgress] = useState(null);
+  const [videos, setVideos] = useState({}); // Store videos for each week
 
   useEffect(() => {
-    if (!courseName) {
-      console.error('No course name provided');
+    if (!course) {
       navigate('/home');
       return;
     }
+    fetchEnrolledProgress();
+  }, [refresh]);
 
-    const generatePath = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        
-        console.log('🎯 Generating learning path for:', { 
-          courseName, 
-          score, 
-          totalQuestions,
-          percentage: Math.round((score / totalQuestions) * 100) + '%'
-        });
-        
-        const path = await generateLearningPath(courseName, score, totalQuestions);
-        
-        if (!path) {
-          throw new Error('No learning path generated');
-        }
-        
-        console.log('✅ Learning path generated:', path.title);
-        setLearningPath(path);
-      } catch (err) {
-        console.error('❌ Error in learning path generation:', err);
-        setError(err.message || 'Failed to generate learning path. Please try again.');
-      } finally {
-        setLoading(false);
+  useEffect(() => {
+    if (learningPath) {
+      // Fetch real YouTube videos for each week
+      learningPath.weeks.forEach(week => {
+        fetchVideosForWeek(week.week, week.focus);
+      });
+    }
+  }, [learningPath]);
+
+  const fetchVideosForWeek = async (week, topic) => {
+    try {
+      const searchQuery = `${course.title} ${topic} tutorial`;
+      const response = await fetch('http://localhost:5000/api/search-youtube', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ query: searchQuery, maxResults: 4 })
+      });
+      
+      const data = await response.json();
+      
+      if (data.success && data.videos) {
+        setVideos(prev => ({
+          ...prev,
+          [week]: data.videos
+        }));
+      } else if (data.searchUrl) {
+        // Fallback to search URL if no videos
+        setVideos(prev => ({
+          ...prev,
+          [week]: [{
+            id: 'search',
+            title: `Search YouTube for ${topic}`,
+            channel: 'YouTube',
+            duration: 'Click to search',
+            url: data.searchUrl
+          }]
+        }));
       }
+    } catch (error) {
+      console.error('Error fetching videos:', error);
+    }
+  };
+
+  const fetchEnrolledProgress = async () => {
+    try {
+      setLoading(true);
+      const token = getToken();
+      console.log('Fetching progress for course:', course.id);
+      
+      const response = await fetch(`http://localhost:5000/api/enrollment/course/${course.id}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await response.json();
+      if (data.success) {
+        console.log('Progress data received:', data.data);
+        setEnrolledProgress(data.data);
+        generateLearningPath(data.data);
+      } else {
+        console.log('No progress found');
+        generateLearningPath(null);
+      }
+    } catch (error) {
+      console.error('Error fetching progress:', error);
+      generateLearningPath(null);
+    }
+  };
+
+  const generateLearningPath = (progress) => {
+    // Get completed quizzes from progress
+    const completedQuizzes = progress?.quizScores?.map(q => {
+      const title = q.quizTitle?.toLowerCase() || '';
+      if (title.includes('week 1') || title.includes('quiz 5')) return 5;
+      if (title.includes('week 2') || title.includes('quiz 6')) return 6;
+      if (title.includes('week 3') || title.includes('quiz 7')) return 7;
+      if (title.includes('final') || title.includes('quiz 8')) return 8;
+      return null;
+    }).filter(q => q !== null) || [];
+
+    console.log('Completed weekly quizzes:', completedQuizzes);
+
+    const path = {
+      courseName: course.title,
+      level: progress?.level || 'Beginner',
+      overallScore: progress?.assessmentScore || 0,
+      strengths: progress?.strengths || [],
+      weaknesses: progress?.weaknesses || [],
+      weeks: [
+        {
+          week: 1,
+          title: `Week 1: Building Your ${course.title} Foundation`,
+          focus: 'Master the fundamentals',
+          description: 'Build a strong foundation with core concepts and hands-on practice',
+          modules: [
+            {
+              name: 'Module 1: Introduction to Core Concepts',
+              topics: [
+                'Understanding the basics',
+                'Key terminology and principles',
+                'Setting up your environment'
+              ],
+              duration: '3 hours'
+            },
+            {
+              name: 'Module 2: Essential Skills',
+              topics: [
+                'Core syntax and structure',
+                'Basic operations',
+                'Practice exercises'
+              ],
+              duration: '4 hours'
+            },
+            {
+              name: 'Module 3: Practical Applications',
+              topics: [
+                'Real-world examples',
+                'Problem-solving techniques',
+                'Mini-project'
+              ],
+              duration: '5 hours'
+            }
+          ],
+          articles: generateArticlesForWeek(1, course.title),
+          docs: generateDocsForWeek(1, course.title),
+          quizzes: [
+            { 
+              number: 5, 
+              title: 'Week 1 Quiz', 
+              completed: completedQuizzes.includes(5),
+              type: 'week1'
+            }
+          ],
+          nextQuiz: !completedQuizzes.includes(5) ? 5 : null,
+          totalHours: 12
+        },
+        {
+          week: 2,
+          title: `Week 2: Intermediate ${course.title} Concepts`,
+          focus: 'Build on your strengths and learn intermediate concepts',
+          description: 'Dive deeper into advanced topics and real-world applications',
+          modules: [
+            {
+              name: 'Module 4: Advanced Features',
+              topics: [
+                'Advanced patterns',
+                'Performance optimization',
+                'Design patterns'
+              ],
+              duration: '4 hours'
+            },
+            {
+              name: 'Module 5: Project Development',
+              topics: [
+                'Building applications',
+                'Testing strategies',
+                'Version control'
+              ],
+              duration: '5 hours'
+            },
+            {
+              name: 'Module 6: Integration',
+              topics: [
+                'API integration',
+                'Database connectivity',
+                'Authentication'
+              ],
+              duration: '5 hours'
+            }
+          ],
+          articles: generateArticlesForWeek(2, course.title),
+          docs: generateDocsForWeek(2, course.title),
+          quizzes: [
+            { 
+              number: 6, 
+              title: 'Week 2 Quiz', 
+              completed: completedQuizzes.includes(6),
+              type: 'week2'
+            }
+          ],
+          nextQuiz: completedQuizzes.includes(5) && !completedQuizzes.includes(6) ? 6 : null,
+          totalHours: 14
+        },
+        {
+          week: 3,
+          title: `Week 3: Advanced ${course.title} & Final Exam`,
+          focus: 'Master advanced concepts',
+          description: 'Create a complete project to showcase your skills',
+          modules: [
+            {
+              name: 'Module 7: Advanced Topics',
+              topics: [
+                'Complex system design',
+                'Scalability',
+                'Security'
+              ],
+              duration: '4 hours'
+            },
+            {
+              name: 'Module 8: Portfolio Project',
+              topics: [
+                'Project planning',
+                'Implementation',
+                'Deployment'
+              ],
+              duration: '8 hours'
+            },
+            {
+              name: 'Module 9: Final Polish',
+              topics: [
+                'Code optimization',
+                'Documentation',
+                'Presentation'
+              ],
+              duration: '4 hours'
+            }
+          ],
+          articles: generateArticlesForWeek(3, course.title),
+          docs: generateDocsForWeek(3, course.title),
+          quizzes: [
+            { 
+              number: 7, 
+              title: 'Week 3 Quiz', 
+              completed: completedQuizzes.includes(7),
+              type: 'week3'
+            },
+            { 
+              number: 8, 
+              title: 'Final Exam', 
+              completed: completedQuizzes.includes(8),
+              type: 'week3'
+            }
+          ],
+          nextQuiz: completedQuizzes.includes(6) && !completedQuizzes.includes(7) ? 7 : 
+                    completedQuizzes.includes(7) && !completedQuizzes.includes(8) ? 8 : null,
+          totalHours: 16
+        }
+      ]
     };
 
-    generatePath();
-  }, [courseName, score, totalQuestions, navigate]);
+    setLearningPath(path);
+    setLoading(false);
+  };
 
-  const getLevelFromScore = () => {
-    const percentage = (score / totalQuestions) * 100;
-    if (percentage >= 80) return 'advanced';
-    if (percentage >= 50) return 'intermediate';
-    return 'beginner';
+  const generateArticlesForWeek = (week, courseTitle) => {
+    const sources = ['freeCodeCamp', 'MDN Web Docs', 'Dev.to', 'Medium'];
+    
+    return sources.map((source, index) => ({
+      id: index + 1,
+      title: `Complete Guide to Week ${week} - ${courseTitle}`,
+      source: source,
+      readTime: `${8 + index * 2} min`,
+      url: `https://www.google.com/search?q=${encodeURIComponent(courseTitle + ' week ' + week + ' tutorial')}`
+    }));
+  };
+
+  const generateDocsForWeek = (week, courseTitle) => {
+    return [
+      {
+        id: 1,
+        title: `Official Documentation - ${courseTitle}`,
+        type: 'Official Docs',
+        url: `https://www.google.com/search?q=${encodeURIComponent(courseTitle + ' official documentation')}`
+      },
+      {
+        id: 2,
+        title: `Week ${week} Cheat Sheet`,
+        type: 'Cheat Sheet',
+        url: `https://www.google.com/search?q=${encodeURIComponent(courseTitle + ' week ' + week + ' cheat sheet')}`
+      },
+      {
+        id: 3,
+        title: `Practice Exercises - Week ${week}`,
+        type: 'Exercises',
+        url: `https://www.google.com/search?q=${encodeURIComponent(courseTitle + ' practice exercises week ' + week)}`
+      }
+    ];
+  };
+
+  const handleStartQuiz = (quizNumber, quizType) => {
+    console.log(`Starting quiz: ${quizNumber}, type: ${quizType}`);
+    
+    navigate('/quiz', {
+      state: {
+        course: { id: course.id, title: course.title },
+        quizNumber: quizNumber,
+        quizType: quizType,
+        fromLearningPath: true
+      }
+    });
+  };
+
+  const toggleWeek = (week) => {
+    setExpandedWeek(expandedWeek === week ? null : week);
+  };
+
+  const getWeekProgress = (week) => {
+    const completedCount = week.quizzes.filter(q => q.completed).length;
+    return (completedCount / week.quizzes.length) * 100;
   };
 
   if (loading) {
     return (
-      <div className="loading-container">
-        <div className="loading-spinner"></div>
-        <p className="loading-text">AI is crafting your personalized learning path...</p>
-        <p className="loading-subtext">This may take a few seconds</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="error-container">
-        <h2>Oops! Something went wrong</h2>
-        <p>{error}</p>
-        <div className="error-details">
-          <p>Don't worry! Here's a recommended path to get started:</p>
+      <>
+        <Navbar />
+        <div className="loading-container">
+          <div className="loading-spinner"></div>
+          <p>Loading your learning path...</p>
         </div>
-        <button onClick={() => navigate('/home')} className="primary-btn">
-          Back to Home
-        </button>
-      </div>
+        <Footer />
+      </>
     );
   }
-
-  const level = getLevelFromScore();
-  const percentage = Math.round((score / totalQuestions) * 100);
 
   return (
-    <div className="learning-path-container">
-      {/* Header */}
-      <div className="path-header">
-        <h1 className="path-title">
-          <span className="path-text">PATH</span>
-          <span className="ai-text">AI</span>
-        </h1>
-        <p className="path-subtitle">Your Personalized Learning Journey</p>
-      </div>
-
-      {/* Score Summary Card */}
-      <div className="score-summary-card">
-        <div className="score-left">
-          <h2>Quiz Performance</h2>
-          <div className="score-display">
-            <span className="score-number">{score}</span>
-            <span className="score-total">/{totalQuestions}</span>
-          </div>
-          <p className="score-percentage">{percentage}% Correct</p>
+    <>
+      <Navbar />
+      <div className="learning-path-container">
+        <div className="path-header">
+          <h1>
+            <span className="path-text">PATH</span>
+            <span className="ai-text">AI</span>
+          </h1>
+          <button className="back-btn" onClick={() => navigate('/dashboard')}>
+            ← Dashboard
+          </button>
         </div>
-        <div className="score-right">
-          <div className="level-badge">
-            <span className="level-icon">
-              {level === 'beginner' && '🌱'}
-              {level === 'intermediate' && '🚀'}
-              {level === 'advanced' && '⚡'}
-            </span>
-            <span className="level-text">
-              {level.charAt(0).toUpperCase() + level.slice(1)} Level
-            </span>
-          </div>
-          <p className="level-description">
-            {level === 'beginner' && 'Starting your journey! These fundamentals will build a strong foundation.'}
-            {level === 'intermediate' && 'Good progress! Time to level up with advanced concepts.'}
-            {level === 'advanced' && 'Excellent! Master these expert-level topics.'}
-          </p>
+
+        <div className="course-info">
+          <h2>{learningPath.courseName}</h2>
+          <span className="level-badge">{learningPath.level} Level</span>
         </div>
-      </div>
 
-      {/* Learning Path */}
-      {learningPath && (
-        <>
-          <div className="path-section">
-            <h2 className="section-title">{learningPath.title}</h2>
-            <p className="section-description">{learningPath.description}</p>
-            
-            <div className="path-meta">
-              <span className="meta-item">⏱️ {learningPath.estimatedTime || 'Flexible'}</span>
-              <span className="meta-item">📚 {learningPath.modules?.length || 0} Modules</span>
-              <span className="meta-item">🎯 {learningPath.projects?.length || 0} Projects</span>
-            </div>
-
-            {/* Skills */}
-            {learningPath.skills && learningPath.skills.length > 0 && (
-              <div className="skills-section">
-                <h3>Skills You'll Learn</h3>
-                <div className="skills-grid">
-                  {learningPath.skills.map((skill, index) => (
-                    <span key={index} className="skill-tag">{skill}</span>
-                  ))}
-                </div>
+        {learningPath.overallScore > 0 && (
+          <div className="assessment-summary">
+            <h3>Your Assessment Results</h3>
+            <div className="score-display">
+              <div className="score-circle-small">
+                {Math.round(learningPath.overallScore)}%
               </div>
-            )}
+              <div className="strength-weakness">
+                {learningPath.strengths.length > 0 && (
+                  <div className="strengths">
+                    <span>✨ Strengths:</span>
+                    <p>{learningPath.strengths.join(', ')}</p>
+                  </div>
+                )}
+                {learningPath.weaknesses.length > 0 && (
+                  <div className="weaknesses">
+                    <span>🎯 Focus areas:</span>
+                    <p>{learningPath.weaknesses.join(', ')}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
-            {/* Modules */}
-            <div className="modules-section">
-              <h3>Learning Modules</h3>
-              <div className="modules-list">
-                {learningPath.modules?.map((module, index) => (
-                  <div key={index} className="module-item">
-                    <div 
-                      className="module-header"
-                      onClick={() => setExpandedModule(expandedModule === index ? null : index)}
-                    >
-                      <div className="module-title">
-                        <span className="module-number">{(index + 1).toString().padStart(2, '0')}</span>
-                        <h4>{module.name}</h4>
-                      </div>
-                      <div className="module-meta">
-                        <span className="module-duration">{module.duration}</span>
-                        <span className="expand-icon">
-                          {expandedModule === index ? '−' : '+'}
-                        </span>
-                      </div>
-                    </div>
+        {/* Find first available quiz */}
+        {!review && learningPath.weeks.map(week => (
+          week.nextQuiz && (
+            <div key={week.week} className="next-quiz-indicator">
+              <span className="next-label">Continue your journey:</span>
+              <button 
+                className="next-quiz-btn"
+                onClick={() => {
+                  const quiz = week.quizzes.find(q => q.number === week.nextQuiz);
+                  handleStartQuiz(quiz.number, quiz.type);
+                }}
+              >
+                {week.week === 1 ? 'Start Week 1 Quiz →' :
+                 week.week === 2 ? 'Start Week 2 Quiz →' :
+                 week.nextQuiz === 8 ? 'Start Final Exam →' :
+                 'Start Week 3 Quiz →'}
+              </button>
+            </div>
+          )
+        ))}
+
+        <div className="weeks-container">
+          {learningPath.weeks.map((week, index) => {
+            const progress = getWeekProgress(week);
+            const isExpanded = expandedWeek === week.week;
+            const allQuizzesCompleted = week.quizzes.every(q => q.completed);
+            const weekVideos = videos[week.week] || [];
+            
+            return (
+              <div key={index} className={`week-card ${allQuizzesCompleted ? 'completed' : ''}`}>
+                <div 
+                  className="week-header clickable" 
+                  onClick={() => toggleWeek(week.week)}
+                >
+                  <div>
+                    <h3>{week.title}</h3>
+                    <p className="week-focus">{week.focus}</p>
+                  </div>
+                  <span className="expand-icon">{isExpanded ? '−' : '+'}</span>
+                </div>
+                
+                <div className="week-progress">
+                  <div className="progress-bar">
+                    <div className="progress-fill" style={{ width: `${progress}%` }}></div>
+                  </div>
+                  <span className="progress-text">
+                    {Math.round(progress)}% Complete • {week.totalHours} hours
+                    {allQuizzesCompleted && ' ✓ Week Complete'}
+                  </span>
+                </div>
+
+                {isExpanded && (
+                  <div className="week-details">
+                    <p className="week-description">{week.description}</p>
                     
-                    {expandedModule === index && (
-                      <div className="module-content">
-                        <div className="topics-list">
-                          <h5>Topics Covered:</h5>
-                          <ul>
-                            {module.topics?.map((topic, i) => (
-                              <li key={i}>{topic}</li>
+                    {/* Modules Section */}
+                    <div className="modules-section">
+                      <h4>📚 Learning Modules</h4>
+                      {week.modules.map((module, idx) => (
+                        <div key={idx} className="module-card">
+                          <h5>{module.name}</h5>
+                          <p className="module-duration">⏱️ {module.duration}</p>
+                          <ul className="topic-list">
+                            {module.topics.map((topic, tidx) => (
+                              <li key={tidx}>{topic}</li>
                             ))}
                           </ul>
                         </div>
-                        
-                        {module.resources && module.resources.length > 0 && (
-                          <div className="resources-list">
-                            <h5>Resources:</h5>
-                            <ul>
-                              {module.resources.map((resource, i) => (
-                                <li key={i}>{resource}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Projects */}
-            {learningPath.projects && learningPath.projects.length > 0 && (
-              <div className="projects-section">
-                <h3>Hands-on Projects</h3>
-                <div className="projects-grid">
-                  {learningPath.projects.map((project, index) => (
-                    <div key={index} className="project-card">
-                      <div className="project-icon">⚡</div>
-                      <h4>{project.name}</h4>
-                      <p>{project.description}</p>
-                      <span className="project-difficulty">{project.difficulty}</span>
+                      ))}
                     </div>
-                  ))}
-                </div>
+
+                    {/* Resources Grid */}
+                    <div className="resources-section">
+                      <h4>🔗 Learning Resources</h4>
+                      
+                      {/* Video Tutorials - Now with REAL YouTube videos */}
+                      <div className="resource-group">
+                        <h5>📺 Video Tutorials</h5>
+                        <div className="resource-grid">
+                          {weekVideos.length > 0 ? (
+                            weekVideos.map(video => (
+                              <a 
+                                key={video.id} 
+                                href={video.url} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="resource-card"
+                              >
+                                {video.thumbnail && (
+                                  <img 
+                                    src={video.thumbnail} 
+                                    alt={video.title}
+                                    className="video-thumbnail"
+                                  />
+                                )}
+                                <span className="resource-icon">▶️</span>
+                                <span className="resource-title">{video.title}</span>
+                                <span className="resource-meta">{video.channel} • {video.duration}</span>
+                              </a>
+                            ))
+                          ) : (
+                            // Loading or fallback
+                            <div className="loading-videos">
+                              <p>Loading videos...</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Articles & Tutorials */}
+                      <div className="resource-group">
+                        <h5>📄 Articles & Tutorials</h5>
+                        <div className="resource-grid">
+                          {week.articles.map(article => (
+                            <a 
+                              key={article.id} 
+                              href={article.url} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="resource-card"
+                            >
+                              <span className="resource-icon">📝</span>
+                              <span className="resource-title">{article.title}</span>
+                              <span className="resource-meta">{article.source} • {article.readTime}</span>
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Documentation & Practice */}
+                      <div className="resource-group">
+                        <h5>📑 Documentation & Practice</h5>
+                        <div className="resource-grid">
+                          {week.docs.map(doc => (
+                            <a 
+                              key={doc.id} 
+                              href={doc.url} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="resource-card"
+                            >
+                              <span className="resource-icon">📚</span>
+                              <span className="resource-title">{doc.title}</span>
+                              <span className="resource-meta">{doc.type}</span>
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Quiz Section */}
+                    <div className="week-quizzes">
+                      <h4>📝 Week {week.week} Quizzes</h4>
+                      <div className="quiz-list">
+                        {week.quizzes.map((quiz, i) => (
+                          <div key={i} className={`quiz-item ${quiz.completed ? 'completed' : ''}`}>
+                            <span>{quiz.title}</span>
+                            {quiz.completed ? (
+                              <span className="quiz-completed">✓ Completed</span>
+                            ) : (
+                              <button 
+                                className="quiz-start-btn"
+                                onClick={() => handleStartQuiz(quiz.number, quiz.type)}
+                                disabled={review}
+                              >
+                                Start Quiz →
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
-
-            {/* Next Level */}
-            {learningPath.nextLevel && (
-              <div className="next-level-section">
-                <h3>What's Next?</h3>
-                <p>After completing this path, you'll be ready for:</p>
-                <div className="next-level-card">
-                  <span className="next-level-arrow">→</span>
-                  <span className="next-level-name">{learningPath.nextLevel}</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* YouTube Video Suggestions */}
-          <VideoSuggestions 
-            courseName={courseName}
-            level={level}
-            topic={learningPath.modules?.[0]?.name || ''}
-          />
-        </>
-      )}
-
-      {/* Action Buttons */}
-      <div className="action-buttons">
-        <button onClick={() => navigate('/quiz', { state: { selectedCourse: { title: courseName } } })} className="secondary-btn">
-          ← Retake Quiz
-        </button>
-        <button onClick={() => navigate('/home')} className="primary-btn">
-          Browse More Courses →
-        </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
+      <Footer />
+    </>
   );
 };
 

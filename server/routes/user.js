@@ -1,10 +1,12 @@
+// server/routes/user.js
 const express = require('express');
 const router = express.Router();
 const path = require('path');
 const multer = require('multer');
-const User = require('../models/User');
 const bcrypt = require('bcryptjs');
+const User = require('../models/User');
 const fs = require('fs');
+const { auth } = require('../middleware/auth');
 
 // Ensure uploads directory exists
 const uploadDir = path.join(__dirname, '../uploads/avatars');
@@ -38,29 +40,6 @@ const upload = multer({
   }
 });
 
-// Simple auth middleware - gets user from email header
-const auth = async (req, res, next) => {
-  try {
-    // Get user email from header (in production, use JWT token)
-    const userEmail = req.headers['user-email'];
-    if (!userEmail) {
-      return res.status(401).json({ success: false, message: 'No user email provided' });
-    }
-    
-    // Find user by email
-    const user = await User.findOne({ email: userEmail });
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-    
-    req.user = user;
-    next();
-  } catch (error) {
-    console.error('Auth error:', error);
-    res.status(500).json({ success: false, message: 'Authentication failed' });
-  }
-};
-
 // Get user profile
 router.get('/profile', auth, async (req, res) => {
   try {
@@ -74,7 +53,8 @@ router.get('/profile', auth, async (req, res) => {
         avatar: user.avatar ? `http://localhost:5000${user.avatar}` : null,
         memberSince: user.memberSince,
         registeredAt: user.registeredAt,
-        stats: user.stats
+        stats: user.stats,
+        role: user.role
       }
     });
   } catch (error) {
@@ -94,7 +74,17 @@ router.put('/profile', auth, upload.single('avatar'), async (req, res) => {
     
     // Update user fields
     if (name) user.name = name;
-    if (email) user.email = email;
+    if (email) {
+      // Check if email already exists
+      const existingUser = await User.findOne({ email, _id: { $ne: user._id } });
+      if (existingUser) {
+        return res.status(400).json({ 
+          success: false, 
+          message: 'Email already in use' 
+        });
+      }
+      user.email = email;
+    }
     
     // Handle avatar upload
     if (req.file) {
@@ -118,7 +108,8 @@ router.put('/profile', auth, upload.single('avatar'), async (req, res) => {
         email: user.email,
         avatar: user.avatar ? `http://localhost:5000${user.avatar}` : null,
         memberSince: user.memberSince,
-        stats: user.stats
+        stats: user.stats,
+        role: user.role
       },
       message: 'Profile updated successfully'
     });
@@ -131,7 +122,7 @@ router.put('/profile', auth, upload.single('avatar'), async (req, res) => {
   }
 });
 
-// Change password (updates in database)
+// Change password
 router.put('/password', auth, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
@@ -152,16 +143,21 @@ router.put('/password', auth, async (req, res) => {
       });
     }
 
-    // Check if current password matches (in production, compare hashed password)
-    if (user.password !== currentPassword) {
+    // Check if current password matches
+    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    if (!isMatch) {
       return res.status(400).json({ 
         success: false, 
         message: 'Current password is incorrect' 
       });
     }
 
+    // Hash new password
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+
     // Update password
-    user.password = newPassword; // In production, hash this!
+    user.password = hashedPassword;
     await user.save();
 
     console.log(`✅ Password updated for user: ${user.email}`);

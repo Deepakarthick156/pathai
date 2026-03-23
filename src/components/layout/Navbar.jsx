@@ -1,11 +1,13 @@
+// src/components/layout/Navbar.jsx
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import './Navbar.css';
 
 const Navbar = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
     logout();
@@ -15,11 +17,8 @@ const Navbar = () => {
   // Helper to get full avatar URL
   const getAvatarUrl = (avatarPath) => {
     if (!avatarPath) return null;
-    // If it's already a full URL, return it
     if (avatarPath.startsWith('http')) return avatarPath;
-    // If it's a data URL, return it
     if (avatarPath.startsWith('data:')) return avatarPath;
-    // Otherwise, prepend the base URL
     return `http://localhost:5000${avatarPath}`;
   };
 
@@ -29,26 +28,89 @@ const Navbar = () => {
     return user.name.charAt(0).toUpperCase();
   };
 
+  // Check if link is active
+  const isActiveLink = (path) => {
+    return location.pathname === path;
+  };
+
+  // Determine home page based on role
+  const getHomePath = () => {
+    return isAdmin() ? '/admin/dashboard' : '/home';
+  };
+
   return (
     <nav className="navbar">
       <div className="navbar-container">
         {/* Logo */}
-        <Link to="/home" className="navbar-logo">
+        <Link to={getHomePath()} className="navbar-logo">
           PATH<span className="ai-text">AI</span>
         </Link>
 
-        {/* Navigation Links */}
+        {/* Navigation Links - Different for Admin and Regular Users */}
         <div className="nav-menu">
-          <Link to="/home" className="nav-link">HOME</Link>
-          <Link to="/learning-path" className="nav-link">LEARNING PATHS</Link>
-          <Link to="/quiz" className="nav-link">QUIZ</Link>
-          <Link to="/dashboard" className="nav-link">DASHBOARD</Link>
+          {isAdmin() ? (
+            // Admin Navigation
+            <>
+              <Link 
+                to="/admin/dashboard" 
+                className={`nav-link ${isActiveLink('/admin/dashboard') ? 'active' : ''}`}
+              >
+                DASHBOARD
+              </Link>
+              <Link 
+                to="/admin/courses" 
+                className={`nav-link ${isActiveLink('/admin/courses') ? 'active' : ''}`}
+              >
+                COURSES
+              </Link>
+              <Link 
+                to="/admin/users" 
+                className={`nav-link ${isActiveLink('/admin/users') ? 'active' : ''}`}
+              >
+                USERS
+              </Link>
+              <Link 
+                to="/admin/analytics" 
+                className={`nav-link ${isActiveLink('/admin/analytics') ? 'active' : ''}`}
+              >
+                ANALYTICS
+              </Link>
+              <Link 
+                to="/admin/quiz" 
+                className={`nav-link ${isActiveLink('/admin/quiz') ? 'active' : ''}`}
+              >
+                QUIZZES
+              </Link>
+            </>
+          ) : (
+            // User Navigation - LEARNING PATHS REMOVED
+            <>
+              <Link 
+                to="/home" 
+                className={`nav-link ${isActiveLink('/home') ? 'active' : ''}`}
+              >
+                HOME
+              </Link>
+              <Link 
+                to="/quiz" 
+                className={`nav-link ${isActiveLink('/quiz') ? 'active' : ''}`}
+              >
+                QUIZ
+              </Link>
+              <Link 
+                to="/dashboard" 
+                className={`nav-link ${isActiveLink('/dashboard') ? 'active' : ''}`}
+              >
+                DASHBOARD
+              </Link>
+            </>
+          )}
         </div>
 
         {/* User Section */}
         <div className="nav-user">
           {/* Profile Link with Avatar or Initials */}
-          <Link to="/profile" className="profile-btn">
+          <Link to={isAdmin() ? "/admin/profile" : "/profile"} className="profile-btn">
             {user?.avatar ? (
               <div className="profile-avatar-container">
                 <img 
@@ -65,10 +127,12 @@ const Navbar = () => {
             ) : (
               <span className="profile-initials">{getInitials()}</span>
             )}
-            <span className="profile-text">MY PROFILE</span>
+            <span className="profile-text">
+              {isAdmin() ? 'ADMIN' : 'MY PROFILE'}
+            </span>
           </Link>
 
-          {/* Logout Button */}
+          {/* Logout Button - Available for everyone */}
           <button 
             onClick={handleLogout} 
             className="logout-btn"

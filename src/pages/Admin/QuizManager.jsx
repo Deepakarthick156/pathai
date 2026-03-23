@@ -1,9 +1,11 @@
+// src/pages/Admin/QuizManager.jsx
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import Navbar from '../../components/layout/Navbar';
 import './Admin.css';
 
 const QuizManager = () => {
-  const { user } = useAuth();
+  const { user, getToken } = useAuth();
   const [courses, setCourses] = useState([]);
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [questions, setQuestions] = useState([]);
@@ -30,10 +32,10 @@ const QuizManager = () => {
 
   const fetchQuestions = async (courseId) => {
     try {
-      const response = await fetch(`http://localhost:5000/api/quiz/${courseId}`);
+      const response = await fetch(`http://localhost:5000/api/quiz/course/${courseId}`);
       const data = await response.json();
       if (data.success) {
-        setQuestions(data.data.questions || []);
+        setQuestions(data.data);
       }
     } catch (error) {
       console.error('Error fetching questions:', error);
@@ -45,25 +47,38 @@ const QuizManager = () => {
     fetchQuestions(course.id);
   };
 
-  const handleDeleteQuestion = async (index) => {
+  const handleDeleteQuestion = async (quizId, questionIndex) => {
     if (!window.confirm('Are you sure you want to delete this question?')) return;
 
     try {
-      const updatedQuestions = questions.filter((_, i) => i !== index);
+      const token = getToken();
       
-      const response = await fetch(`http://localhost:5000/api/admin/quiz/${selectedCourse.id}`, {
+      // Find the quiz
+      const quiz = questions.find(q => q._id === quizId);
+      if (!quiz) return;
+
+      // Remove the question
+      const updatedQuestions = [...quiz.questions];
+      updatedQuestions.splice(questionIndex, 1);
+
+      // Update the quiz
+      const response = await fetch(`http://localhost:5000/api/admin/quizzes/${quizId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'user-email': user?.email
+          'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ questions: updatedQuestions })
+        body: JSON.stringify({
+          title: quiz.title,
+          difficulty: quiz.difficulty,
+          questions: updatedQuestions
+        })
       });
 
       const data = await response.json();
       if (data.success) {
         setMessage({ type: 'success', text: 'Question deleted successfully' });
-        setQuestions(updatedQuestions);
+        fetchQuestions(selectedCourse.id);
       } else {
         setMessage({ type: 'error', text: data.message || 'Failed to delete question' });
       }
@@ -75,103 +90,113 @@ const QuizManager = () => {
 
   if (loading) {
     return (
-      <div className="admin-loading">
-        <div className="loading-spinner"></div>
-        <p>Loading...</p>
-      </div>
+      <>
+        <Navbar />
+        <div className="admin-loading">
+          <div className="loading-spinner"></div>
+          <p>Loading...</p>
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="admin-container">
-      <div className="admin-header">
-        <h1 className="admin-title">
-          <span className="path-text">PATH</span>
-          <span className="ai-text">AI</span>
-          <span className="admin-subtitle"> - Quiz Manager</span>
-        </h1>
-      </div>
-
-      {message.text && (
-        <div className={`message ${message.type}`}>
-          {message.text}
+    <>
+      <Navbar />
+      <div className="admin-container">
+        <div className="admin-header">
+          <h1 className="admin-title">
+            <span className="path-text">PATH</span>
+            <span className="ai-text">AI</span>
+            <span className="admin-subtitle"> - Quiz Manager</span>
+          </h1>
         </div>
-      )}
 
-      <div className="quiz-manager-layout">
-        {/* Course List */}
-        <div className="course-sidebar">
-          <h2>Courses</h2>
-          <div className="course-list-admin">
-            {courses.map(course => (
-              <div
-                key={course.id}
-                className={`course-item-admin ${selectedCourse?.id === course.id ? 'active' : ''}`}
-                onClick={() => handleCourseSelect(course)}
-              >
-                <span className="course-icon">{course.icon || '📚'}</span>
-                <span className="course-title">{course.title}</span>
-              </div>
-            ))}
+        {message.text && (
+          <div className={`message ${message.type}`}>
+            {message.text}
           </div>
-        </div>
+        )}
 
-        {/* Questions Display */}
-        <div className="question-main">
-          {selectedCourse ? (
-            <>
-              <h2>{selectedCourse.title} - Questions ({questions.length})</h2>
-              
-              <div className="questions-list">
-                {questions.length > 0 ? (
-                  questions.map((q, index) => (
-                    <div key={index} className="question-card">
-                      <div className="question-header">
-                        <h3>Q{index + 1}: {q.question}</h3>
-                        <button
-                          onClick={() => handleDeleteQuestion(index)}
-                          className="delete-btn small"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                      <div className="options-list">
-                        {q.options.map((opt, optIndex) => (
-                          <div key={optIndex} className={`option-item ${optIndex === q.correct ? 'correct' : ''}`}>
-                            <span className="option-letter">{String.fromCharCode(65 + optIndex)}</span>
-                            <span>{opt}</span>
-                            {optIndex === q.correct && <span className="correct-badge">✓ Correct</span>}
+        <div className="quiz-manager-layout">
+          {/* Course List */}
+          <div className="course-sidebar">
+            <h2>Courses</h2>
+            <div className="course-list-admin">
+              {courses.map(course => (
+                <div
+                  key={course.id}
+                  className={`course-item-admin ${selectedCourse?.id === course.id ? 'active' : ''}`}
+                  onClick={() => handleCourseSelect(course)}
+                >
+                  <span className="course-icon">{course.icon || '📚'}</span>
+                  <span className="course-title">{course.title}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Questions Display */}
+          <div className="question-main">
+            {selectedCourse ? (
+              <>
+                <h2>{selectedCourse.title} - Quizzes ({questions.length})</h2>
+                
+                <div className="questions-list">
+                  {questions.length > 0 ? (
+                    questions.map((quiz, quizIndex) => (
+                      <div key={quiz._id} className="quiz-section">
+                        <h3>Quiz {quiz.quizNumber}: {quiz.title} 
+                          <span className={`difficulty ${quiz.difficulty.toLowerCase()}`}>
+                            {quiz.difficulty}
+                          </span>
+                        </h3>
+                        {quiz.questions.map((q, qIndex) => (
+                          <div key={qIndex} className="question-card">
+                            <div className="question-header">
+                              <h4>Q{qIndex + 1}: {q.question}</h4>
+                              <button
+                                onClick={() => handleDeleteQuestion(quiz._id, qIndex)}
+                                className="delete-btn small"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                            <div className="options-list">
+                              {q.options.map((opt, optIndex) => (
+                                <div key={optIndex} className={`option-item ${optIndex === q.correct ? 'correct' : ''}`}>
+                                  <span className="option-letter">{String.fromCharCode(65 + optIndex)}</span>
+                                  <span>{opt}</span>
+                                  {optIndex === q.correct && <span className="correct-badge">✓ Correct</span>}
+                                </div>
+                              ))}
+                            </div>
+                            {q.explanation && (
+                              <div className="explanation">
+                                <strong>Explanation:</strong> {q.explanation}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
-                      {q.explanation && (
-                        <div className="explanation">
-                          <strong>Explanation:</strong> {q.explanation}
-                        </div>
-                      )}
+                    ))
+                  ) : (
+                    <div className="no-questions">
+                      <p>No quizzes yet for this course.</p>
+                      <p>Go to Course Details to add quizzes.</p>
                     </div>
-                  ))
-                ) : (
-                  <div className="no-questions">
-                    <p>No questions yet for this course.</p>
-                    <p>Questions are auto-generated when you create a course.</p>
-                  </div>
-                )}
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="select-course-message">
+                <p>Select a course to view its quiz questions</p>
               </div>
-
-              <div className="quiz-info">
-                <p>✨ Questions are auto-generated when you create a course.</p>
-                <p>📝 Total questions: {questions.length}/5</p>
-              </div>
-            </>
-          ) : (
-            <div className="select-course-message">
-              <p>Select a course to view its quiz questions</p>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 };
 

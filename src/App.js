@@ -1,3 +1,4 @@
+// src/App.js
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -6,23 +7,21 @@ import './App.css';
 // Import pages
 import Home from './pages/Home';
 import Quiz from './pages/Quiz';
+import QuizSelection from './pages/QuizSelection';
 import Login from './pages/Auth/Login';
 import Register from './pages/Auth/Register';
-import LearningPath from './pages/LearningPath';
 import LearningPathResult from './pages/LearningPathResult';
 import Dashboard from './pages/Dashboard';
 import Profile from './pages/Profile';
+import LearningProgress from './pages/LearningProgress';
 
 // Import Admin pages
 import AdminDashboard from './pages/Admin/Dashboard';
 import AdminCourses from './pages/Admin/Courses';
+import CourseDetails from './pages/Admin/CourseDetails';
 import AdminUsers from './pages/Admin/Users';
 import AdminAnalytics from './pages/Admin/Analytics';
 import QuizManager from './pages/Admin/QuizManager';
-
-// Import components
-import Navbar from './components/layout/Navbar';
-import Footer from './components/layout/Footer';
 
 // Import Auth Context
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -32,7 +31,12 @@ const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
   
   if (loading) {
-    return <div className="loading-spinner">Loading...</div>;
+    return (
+      <div className="loading-container">
+        <div className="loading-spinner"></div>
+        <p>Loading...</p>
+      </div>
+    );
   }
   
   if (!user) {
@@ -47,7 +51,12 @@ const AdminRoute = ({ children }) => {
   const { user, loading, isAdmin } = useAuth();
   
   if (loading) {
-    return <div className="loading-spinner">Loading...</div>;
+    return (
+      <div className="loading-container">
+        <div className="loading-spinner"></div>
+        <p>Loading...</p>
+      </div>
+    );
   }
   
   if (!user) {
@@ -66,7 +75,12 @@ const PublicRoute = ({ children }) => {
   const { user, loading } = useAuth();
   
   if (loading) {
-    return <div className="loading-spinner">Loading...</div>;
+    return (
+      <div className="loading-container">
+        <div className="loading-spinner"></div>
+        <p>Loading...</p>
+      </div>
+    );
   }
   
   if (user) {
@@ -80,27 +94,16 @@ const PublicRoute = ({ children }) => {
   return children;
 };
 
-// Layout component to conditionally show navbar and footer
+// Layout component
 const AppLayout = ({ children }) => {
-  const { user } = useAuth();
-  const isAuthenticated = !!user;
-  const location = window.location.pathname;
-  const isAuthPage = location === '/login' || location === '/register';
-  const isAdminPage = location.startsWith('/admin');
-  
-  // Show navbar for authenticated users except on auth pages
-  const shouldShowNavbar = isAuthenticated && !isAuthPage;
-  
   return (
     <>
-      {shouldShowNavbar && <Navbar />}
       <main className="main-content" style={{ 
-        minHeight: shouldShowNavbar ? 'calc(100vh - 80px)' : '100vh',
+        minHeight: '100vh',
         backgroundColor: '#000000'
       }}>
         {children}
       </main>
-      {shouldShowNavbar && <Footer />}
     </>
   );
 };
@@ -135,15 +138,24 @@ function AppContent() {
           </ProtectedRoute>
         } />
         
+        {/* FIXED: /quiz now goes directly to Quiz component, not QuizSelection */}
         <Route path="/quiz" element={
           <ProtectedRoute>
             <Quiz />
           </ProtectedRoute>
         } />
         
-        <Route path="/learning-path" element={
+        {/* Keep /quiz/select for manually selecting quizzes if needed */}
+        <Route path="/quiz/select" element={
           <ProtectedRoute>
-            <LearningPath />
+            <QuizSelection />
+          </ProtectedRoute>
+        } />
+        
+        {/* Keep /quiz/take for backward compatibility */}
+        <Route path="/quiz/take" element={
+          <ProtectedRoute>
+            <Quiz />
           </ProtectedRoute>
         } />
         
@@ -165,6 +177,12 @@ function AppContent() {
           </ProtectedRoute>
         } />
 
+        <Route path="/learning-progress" element={
+          <ProtectedRoute>
+            <LearningProgress />
+          </ProtectedRoute>
+        } />
+
         {/* ==================== ADMIN ROUTES ==================== */}
         <Route path="/admin/dashboard" element={
           <AdminRoute>
@@ -175,6 +193,12 @@ function AppContent() {
         <Route path="/admin/courses" element={
           <AdminRoute>
             <AdminCourses />
+          </AdminRoute>
+        } />
+
+        <Route path="/admin/courses/:courseId" element={
+          <AdminRoute>
+            <CourseDetails />
           </AdminRoute>
         } />
 

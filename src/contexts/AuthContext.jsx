@@ -1,3 +1,4 @@
+// src/contexts/AuthContext.jsx
 import React, { createContext, useState, useContext, useEffect } from 'react';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
@@ -9,22 +10,42 @@ export const AuthProvider = ({ children }) => {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const initializeAuth = () => {
+    const initializeAuth = async () => {
       try {
         const token = localStorage.getItem('token') || sessionStorage.getItem('token');
         const userData = localStorage.getItem('user') || sessionStorage.getItem('user');
         
         if (token && userData) {
-          const parsedUser = JSON.parse(userData);
-          setUser(parsedUser);
-          console.log('✅ User restored:', parsedUser.name, 'Role:', parsedUser.role);
+          // Verify token with backend
+          const response = await fetch(`${API_URL}/auth/verify`, {
+            headers: {
+              'Authorization': `Bearer ${token}`
+            }
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            if (data.success) {
+              setUser(data.user);
+              console.log('✅ User restored:', data.user.name);
+            } else {
+              // Token invalid, clear storage
+              localStorage.removeItem('token');
+              localStorage.removeItem('user');
+              sessionStorage.removeItem('token');
+              sessionStorage.removeItem('user');
+            }
+          } else {
+            // Server error, clear storage
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            sessionStorage.removeItem('token');
+            sessionStorage.removeItem('user');
+          }
         }
       } catch (error) {
         console.error('❌ Error restoring user:', error);
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        sessionStorage.removeItem('token');
-        sessionStorage.removeItem('user');
+        // Don't clear storage on network error, just log it
       } finally {
         setLoading(false);
       }
@@ -37,7 +58,26 @@ export const AuthProvider = ({ children }) => {
     try {
       setError(null);
       
-      console.log('📡 Attempting login for:', email, isAdmin ? '(Admin)' : '(User)');
+      console.log('📡 Attempting login for:', email);
+      
+      // Check if server is reachable first
+      try {
+        const testResponse = await fetch(`${API_URL}/auth/verify`, {
+          method: 'HEAD'
+        }).catch(() => null);
+        
+        if (!testResponse) {
+          return { 
+            success: false, 
+            error: 'Cannot connect to server. Please make sure the backend server is running on port 5000.' 
+          };
+        }
+      } catch (e) {
+        return { 
+          success: false, 
+          error: 'Server connection failed. Please check if backend is running.' 
+        };
+      }
       
       const response = await fetch(`${API_URL}/auth/login`, {
         method: 'POST',
@@ -63,7 +103,7 @@ export const AuthProvider = ({ children }) => {
         }
         
         setUser(data.user);
-        console.log('✅ Login successful:', data.user.name, 'Role:', data.user.role);
+        console.log('✅ Login successful:', data.user.name);
         
         return { 
           success: true, 

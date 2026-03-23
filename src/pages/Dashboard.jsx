@@ -1,397 +1,394 @@
+// src/pages/Dashboard.jsx
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { formatMemberSince, getMembershipDuration, isNewUser } from '../utils/dateHelpers';
+import Navbar from '../components/layout/Navbar';
+import Footer from '../components/layout/Footer';
+import ActivityCalendar from '../components/ActivityCalendar';
 import './Dashboard.css';
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const { user, updateUserStats } = useAuth();
-  const [userData, setUserData] = useState(null);
+  const { user, getToken } = useAuth();
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [enrolledCourses, setEnrolledCourses] = useState([]);
+  const [stats, setStats] = useState({
+    quizzesTaken: 0,
+    quizzesPassed: 0,
+    topicsCompleted: 0,
+    currentStreak: 0,
+    longestStreak: 0,
+    totalHours: 0,
+    averageScore: 0,
+    passRate: 0,
+    rank: 'Beginner Learner',
+    completedCourses: 0,
+    inProgressCourses: 0,
+    totalDaysOnPlatform: 0
+  });
+  const [recentQuizzes, setRecentQuizzes] = useState([]);
+  const [currentPath, setCurrentPath] = useState(null);
 
-  // Mock data - In real app, this would come from an API
   useEffect(() => {
-    // Simulate API call
-    setTimeout(() => {
-      setUserData({
-        name: user?.name || 'John Doe',
-        email: user?.email || 'john@example.com',
-        memberSince: user?.memberSince || 'January 2024',
-        registeredAt: user?.registeredAt || new Date().toISOString(),
-        stats: user?.stats || {
-          quizzesTaken: 8,
-          quizzesPassed: 6,
-          topicsCompleted: 12,
-          currentStreak: 15,
-          longestStreak: 21,
-          totalHours: 48,
-          completionRate: 75,
-          rank: 'Intermediate Learner'
-        },
-        currentPath: {
-          name: 'Frontend Development',
-          level: 'Beginner to Intermediate',
-          progress: 45,
-          startedDate: '2024-01-15',
-          estimatedCompletion: '2024-04-15',
-          nextMilestone: 'JavaScript Fundamentals',
-          topics: [
-            { name: 'HTML Basics', completed: true, score: 95, date: '2024-03-01' },
-            { name: 'CSS Fundamentals', completed: true, score: 88, date: '2024-02-28' },
-            { name: 'JavaScript Intro', completed: true, score: 82, date: '2024-02-25' },
-            { name: 'JavaScript Advanced', completed: false, progress: 60 },
-            { name: 'React Fundamentals', completed: false, progress: 30 },
-            { name: 'State Management', completed: false, progress: 0 }
-          ]
-        },
-        recentQuizzes: [
-          { id: 1, name: 'HTML Basics', score: 95, date: '2024-03-01', passed: true },
-          { id: 2, name: 'CSS Fundamentals', score: 88, date: '4-02-28', passed: true },
-          { id: 3, name: 'JavaScript Intro', score: 82, date: '2024-02-25', passed: true },
-          { id: 4, name: 'JavaScript Advanced', score: 65, date: '2024-02-20', passed: false }
-        ],
-        achievements: [
-          { id: 1, name: 'Quick Starter', description: 'Completed first 5 topics', icon: '🚀', achieved: true },
-          { id: 2, name: 'Quiz Master', description: 'Passed 5 quizzes with 90%+', icon: '🎯', achieved: true },
-          { id: 3, name: 'Consistency King', description: '14 day learning streak', icon: '👑', achieved: true },
-          { id: 4, name: 'JavaScript Ninja', description: 'Complete all JS topics', icon: '🥷', achieved: false }
-        ],
-        recommendedTopics: [
-          { name: 'React Hooks', difficulty: 'Intermediate', estimatedTime: '4 hours' },
-          { name: 'Async JavaScript', difficulty: 'Intermediate', estimatedTime: '3 hours' },
-          { name: 'CSS Flexbox', difficulty: 'Beginner', estimatedTime: '2 hours' }
-        ]
+    fetchDashboardData();
+    fetchEnrolledCourses();
+  }, []);
+
+  const fetchDashboardData = async () => {
+    try {
+      const token = getToken();
+      
+      if (!user?.id) {
+        setLoading(false);
+        return;
+      }
+
+      const response = await fetch(`http://localhost:5000/api/progress/dashboard-stats`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
       });
+      
+      const data = await response.json();
+      
+      if (data.success) {
+        console.log('Dashboard stats:', data.data.stats);
+        setStats(data.data.stats);
+        setRecentQuizzes(data.data.recentQuizzes || []);
+        setCurrentPath(data.data.currentPath);
+      }
+    } catch (error) {
+      console.error('Error fetching dashboard data:', error);
+    }
+  };
+
+  const fetchEnrolledCourses = async () => {
+    try {
+      const token = getToken();
+      const response = await fetch('http://localhost:5000/api/enrollment/my-courses', {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await response.json();
+      if (data.success) {
+        setEnrolledCourses(data.data);
+      }
+    } catch (error) {
+      console.error('Error fetching enrolled courses:', error);
+    } finally {
       setLoading(false);
-    }, 1500);
-  }, [user]);
+    }
+  };
+
+  const handleContinueCourse = (course) => {
+    navigate('/learning-path-result', { 
+      state: { 
+        course: {
+          id: course.courseId,
+          title: course.courseName
+        },
+        fromDashboard: true,
+        refresh: Date.now()
+      } 
+    });
+  };
+
+  const handleDeleteCourse = async (courseId, courseName) => {
+    if (!window.confirm(`Are you sure you want to remove "${courseName}" from your dashboard? Your progress will be lost.`)) {
+      return;
+    }
+
+    try {
+      const token = getToken();
+      const response = await fetch(`http://localhost:5000/api/enrollment/unenroll/${courseId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      const data = await response.json();
+      
+      if (data.success) {
+        fetchEnrolledCourses();
+        fetchDashboardData();
+        alert(`✅ "${courseName}" removed from dashboard`);
+      } else {
+        alert(`❌ Failed to remove course: ${data.message}`);
+      }
+    } catch (error) {
+      console.error('Error removing course:', error);
+      alert('Error removing course. Please try again.');
+    }
+  };
+
+  const getMembershipDuration = () => {
+    return `${stats.totalDaysOnPlatform} day${stats.totalDaysOnPlatform !== 1 ? 's' : ''}`;
+  };
+
+  const getCourseCompletionStatus = (course) => {
+    if (!course.quizScores || course.quizScores.length === 0) {
+      return { 
+        status: 'not-started', 
+        progress: 0, 
+        completedCount: 0
+      };
+    }
+
+    const completedQuizzes = course.quizScores.map(q => {
+      if (q.quizTitle?.includes('Quiz 1')) return 1;
+      if (q.quizTitle?.includes('Quiz 2')) return 2;
+      if (q.quizTitle?.includes('Quiz 3')) return 3;
+      if (q.quizTitle?.includes('Quiz 4')) return 4;
+      if (q.quizTitle?.includes('Quiz 5')) return 5;
+      if (q.quizTitle?.includes('Quiz 6')) return 6;
+      if (q.quizTitle?.includes('Quiz 7')) return 7;
+      if (q.quizTitle?.includes('Quiz 8')) return 8;
+      return null;
+    }).filter(q => q !== null);
+
+    const uniqueCompleted = [...new Set(completedQuizzes)];
+    const progress = (uniqueCompleted.length / 8) * 100;
+    
+    let status = 'in-progress';
+    if (uniqueCompleted.length === 0) {
+      status = 'not-started';
+    } else if (uniqueCompleted.includes(8)) {
+      status = 'completed';
+    }
+
+    return {
+      status,
+      progress,
+      completedCount: uniqueCompleted.length
+    };
+  };
 
   if (loading) {
     return (
-      <div className="dashboard-loading-container">
-        <div className="loading-spinner"></div>
-        <p className="loading-text">Loading your dashboard...</p>
-      </div>
+      <>
+        <Navbar />
+        <div className="dashboard-loading">
+          <div className="loading-spinner"></div>
+          <p>Loading your dashboard...</p>
+        </div>
+        <Footer />
+      </>
     );
   }
 
-  const isNew = isNewUser(userData.registeredAt);
-
   return (
-    <div className="dashboard-container">
-      {/* Welcome Header */}
-      <div className="welcome-header">
-        <div className="welcome-content">
-          <div>
-            <h1 className="welcome-title">
-              Welcome back, <span className="gold-text">{userData.name}</span>!
-              {isNew && <span className="new-badge">NEW</span>}
-            </h1>
-            <p className="welcome-subtitle">
-              Member since <span className="gold-text">{formatMemberSince(userData.registeredAt)}</span> • 
-              <span className="gold-text"> {userData.stats.rank}</span>
-              <span className="membership-duration"> ({getMembershipDuration(userData.registeredAt)} on PATHAI)</span>
-            </p>
+    <>
+      <Navbar />
+      <div className="dashboard-container">
+        {/* Welcome Header */}
+        <div className="welcome-header">
+          <div className="welcome-content">
+            <div>
+              <h1 className="welcome-title">
+                Welcome back, <span className="username">{user?.name?.toUpperCase() || 'LEARNER'}</span>
+              </h1>
+              <p className="welcome-subtitle">
+                Member since <span className="highlight">{user?.memberSince || 'Mar 2026'}</span> • 
+                <span className="highlight"> {stats.rank}</span>
+                <span className="membership-duration"> ({getMembershipDuration()} on PATHAI)</span>
+              </p>
+            </div>
+            <button className="primary-btn" onClick={() => navigate('/quiz')}>
+              TAKE NEW QUIZ
+            </button>
           </div>
-          <Link to="/quiz" className="primary-btn">
-            TAKE NEW QUIZ
-          </Link>
         </div>
-      </div>
 
-      {/* Stats Grid */}
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-number">{userData.stats.quizzesTaken}</div>
-          <div className="stat-label">QUIZZES TAKEN</div>
-          <div className="stat-footer gold-text">+{userData.stats.quizzesPassed} passed</div>
-        </div>
-        
-        <div className="stat-card">
-          <div className="stat-number">{userData.stats.topicsCompleted}</div>
-          <div className="stat-label">TOPICS COMPLETED</div>
-          <div className="stat-footer">Keep going!</div>
-        </div>
-        
-        <div className="stat-card">
-          <div className="stat-number">{userData.stats.currentStreak}</div>
-          <div className="stat-label">DAY STREAK</div>
-          <div className="stat-footer gold-text">Best: {userData.stats.longestStreak}</div>
-        </div>
-        
-        <div className="stat-card">
-          <div className="stat-number">{userData.stats.totalHours}</div>
-          <div className="stat-label">HOURS LEARNED</div>
-          <div className="stat-footer">This month</div>
-        </div>
-      </div>
-
-      {/* Tabs Navigation */}
-      <div className="tabs-container">
-        <button 
-          className={`tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
-          onClick={() => setActiveTab('overview')}
-        >
-          OVERVIEW
-        </button>
-        <button 
-          className={`tab-btn ${activeTab === 'learning' ? 'active' : ''}`}
-          onClick={() => setActiveTab('learning')}
-        >
-          LEARNING PATH
-        </button>
-        <button 
-          className={`tab-btn ${activeTab === 'achievements' ? 'active' : ''}`}
-          onClick={() => setActiveTab('achievements')}
-        >
-          ACHIEVEMENTS
-        </button>
-        <button 
-          className={`tab-btn ${activeTab === 'analytics' ? 'active' : ''}`}
-          onClick={() => setActiveTab('analytics')}
-        >
-          ANALYTICS
-        </button>
-      </div>
-
-      {/* Tab Content */}
-      <div className="tab-content">
-        {/* Overview Tab */}
-        {activeTab === 'overview' && (
-          <div className="overview-grid">
-            {/* Current Learning Path */}
-            <div className="card">
-              <div className="card-header">
-                <h2>Current Learning Path</h2>
-                <span className="level-badge">{userData.currentPath.level}</span>
-              </div>
-              <div className="card-body">
-                <h3 className="path-name">{userData.currentPath.name}</h3>
-                
-                <div className="progress-container">
-                  <div className="progress-bar">
-                    <div 
-                      className="progress-fill" 
-                      style={{ width: `${userData.currentPath.progress}%` }}
-                    ></div>
-                  </div>
-                  <span className="progress-text">{userData.currentPath.progress}% Complete</span>
-                </div>
-
-                <div className="path-dates">
-                  <span>Started: {userData.currentPath.startedDate}</span>
-                  <span>Est. completion: {userData.currentPath.estimatedCompletion}</span>
-                </div>
-
-                <div className="next-milestone">
-                  <h4>Next Milestone:</h4>
-                  <p className="gold-text">{userData.currentPath.nextMilestone}</p>
-                </div>
-
-                <Link to="/learning-path" className="secondary-btn">
-                  VIEW FULL PATH →
-                </Link>
-              </div>
-            </div>
-
-            {/* Recent Activity */}
-            <div className="card">
-              <div className="card-header">
-                <h2>Recent Quizzes</h2>
-              </div>
-              <div className="card-body">
-                <div className="activity-list">
-                  {userData.recentQuizzes.map(quiz => (
-                    <div key={quiz.id} className="activity-item">
-                      <div className="activity-info">
-                        <h4>{quiz.name}</h4>
-                        <span className="activity-date">{quiz.date}</span>
-                      </div>
-                      <div className="activity-score">
-                        <span className={`score-badge ${quiz.passed ? 'passed' : 'failed'}`}>
-                          {quiz.score}%
-                        </span>
-                        <span className="activity-status">
-                          {quiz.passed ? '✅' : '❌'}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <button className="secondary-btn view-all-btn">
-                  VIEW ALL QUIZZES
-                </button>
-              </div>
-            </div>
-
-            {/* Recommended Topics */}
-            <div className="card full-width">
-              <div className="card-header">
-                <h2>Recommended for You</h2>
-              </div>
-              <div className="card-body">
-                <div className="recommended-grid">
-                  {userData.recommendedTopics.map((topic, index) => (
-                    <div key={index} className="recommended-card">
-                      <h4>{topic.name}</h4>
-                      <div className="topic-meta">
-                        <span>📊 {topic.difficulty}</span>
-                        <span>⏱️ {topic.estimatedTime}</span>
-                      </div>
-                      <button className="small-btn">START</button>
-                    </div>
-                  ))}
-                </div>
-              </div>
+        {/* Stats Grid - Topics Completed now shows real data */}
+        <div className="stats-grid">
+          <div className="stat-card">
+            <div className="stat-icon">📊</div>
+            <div className="stat-content">
+              <h3>QUIZZES TAKEN</h3>
+              <span className="stat-number">{stats.quizzesTaken}</span>
+              <span className="stat-footer">
+                <span className="passed-count">+{stats.quizzesPassed} passed</span>
+                {stats.quizzesTaken > 0 && (
+                  <span className="pass-rate">{Math.round(stats.passRate)}% pass rate</span>
+                )}
+              </span>
             </div>
           </div>
-        )}
-
-        {/* Learning Path Tab */}
-        {activeTab === 'learning' && (
-          <div className="learning-path-detailed">
-            <div className="card">
-              <div className="card-header">
-                <h2>Detailed Learning Path</h2>
-                <span className="level-badge">{userData.currentPath.level}</span>
-              </div>
-              <div className="card-body">
-                <div className="timeline">
-                  {userData.currentPath.topics.map((topic, index) => (
-                    <div key={index} className="timeline-item">
-                      <div className="timeline-icon">
-                        {topic.completed ? (
-                          <span className="completed">✅</span>
-                        ) : topic.progress > 0 ? (
-                          <span className="in-progress">🔄</span>
-                        ) : (
-                          <span className="pending">⏳</span>
-                        )}
-                      </div>
-                      <div className="timeline-content">
-                        <div className="timeline-header">
-                          <h4>{topic.name}</h4>
-                          {topic.completed && (
-                            <span className="score gold-text">Score: {topic.score}%</span>
-                          )}
-                          {!topic.completed && topic.progress > 0 && (
-                            <span className="progress">{topic.progress}% complete</span>
-                          )}
-                        </div>
-                        {!topic.completed && topic.progress > 0 && (
-                          <div className="timeline-progress">
-                            <div 
-                              className="timeline-progress-fill" 
-                              style={{ width: `${topic.progress}%` }}
-                            ></div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+          
+          <div className="stat-card">
+            <div className="stat-icon">📚</div>
+            <div className="stat-content">
+              <h3>TOPICS COMPLETED</h3>
+              <span className="stat-number">{stats.topicsCompleted}</span>
+              <span className="stat-footer">
+                {stats.topicsCompleted > 0 ? 'Keep going!' : 'Start learning!'}
+              </span>
             </div>
           </div>
-        )}
+          
+          <div className="stat-card">
+            <div className="stat-icon">🔥</div>
+            <div className="stat-content">
+              <h3>DAY STREAK</h3>
+              <span className="stat-number">{stats.currentStreak}</span>
+              <span className="stat-footer">
+                Best: {stats.longestStreak} | Avg: {Math.round(stats.averageScore)}%
+              </span>
+            </div>
+          </div>
+          
+          <div className="stat-card">
+            <div className="stat-icon">⏱️</div>
+            <div className="stat-content">
+              <h3>HOURS LEARNED</h3>
+              <span className="stat-number">{stats.totalHours}</span>
+              <span className="stat-footer">
+                {stats.inProgressCourses} courses in progress
+              </span>
+            </div>
+          </div>
+        </div>
 
-        {/* Achievements Tab */}
-        {activeTab === 'achievements' && (
-          <div className="achievements-grid">
-            {userData.achievements.map(achievement => (
-              <div 
-                key={achievement.id} 
-                className={`achievement-card ${achievement.achieved ? 'achieved' : 'locked'}`}
+        {/* Activity Calendar */}
+        <div className="activity-calendar-section">
+          <h3>Activity Calendar</h3>
+          <ActivityCalendar />
+        </div>
+
+        {/* Current Learning Path */}
+        {currentPath && (
+          <div className="current-path-section">
+            <h3>Current Learning Path</h3>
+            <div className="current-path-card">
+              <h4>{currentPath.name}</h4>
+              <div className="path-progress">
+                <div className="progress-bar">
+                  <div className="progress-fill" style={{ width: `${currentPath.progress}%` }}></div>
+                </div>
+                <span className="progress-text">{Math.round(currentPath.progress)}% Complete</span>
+              </div>
+              <button 
+                className="continue-btn large"
+                onClick={() => navigate('/learning-path-result', { 
+                  state: { 
+                    course: { id: currentPath.id, title: currentPath.name },
+                    fromDashboard: true,
+                    refresh: Date.now()
+                  } 
+                })}
               >
-                <div className="achievement-icon">{achievement.icon}</div>
-                <h3>{achievement.name}</h3>
-                <p>{achievement.description}</p>
-                <span className="achievement-status">
-                  {achievement.achieved ? 'UNLOCKED' : 'LOCKED'}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Analytics Tab */}
-        {activeTab === 'analytics' && (
-          <div className="analytics-grid">
-            <div className="card">
-              <div className="card-header">
-                <h2>Learning Progress</h2>
-              </div>
-              <div className="card-body text-center">
-                <div className="large-number">{userData.stats.completionRate}%</div>
-                <p className="stat-description">Overall Completion Rate</p>
-                <div className="progress-bar large">
-                  <div 
-                    className="progress-fill" 
-                    style={{ width: `${userData.stats.completionRate}%` }}
-                  ></div>
-                </div>
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="card-header">
-                <h2>Skill Distribution</h2>
-              </div>
-              <div className="card-body">
-                <div className="skill-item">
-                  <div className="skill-header">
-                    <span>HTML/CSS</span>
-                    <span className="gold-text">Advanced</span>
-                  </div>
-                  <div className="progress-bar">
-                    <div className="progress-fill" style={{ width: '85%' }}></div>
-                  </div>
-                </div>
-                <div className="skill-item">
-                  <div className="skill-header">
-                    <span>JavaScript</span>
-                    <span className="gold-text">Intermediate</span>
-                  </div>
-                  <div className="progress-bar">
-                    <div className="progress-fill" style={{ width: '65%' }}></div>
-                  </div>
-                </div>
-                <div className="skill-item">
-                  <div className="skill-header">
-                    <span>React</span>
-                    <span className="gold-text">Beginner</span>
-                  </div>
-                  <div className="progress-bar">
-                    <div className="progress-fill" style={{ width: '30%' }}></div>
-                  </div>
-                </div>
-              </div>
+                Continue Learning →
+              </button>
             </div>
           </div>
         )}
-      </div>
 
-      {/* Quick Actions */}
-      <div className="quick-actions">
-        <h3>Quick Actions</h3>
-        <div className="actions-grid">
-          <Link to="/quiz" className="action-btn">
-            📝 TAKE A QUIZ
-          </Link>
-          <Link to="/learning-path" className="action-btn">
-            🎯 VIEW LEARNING PATH
-          </Link>
-          <button className="action-btn">
-            📊 PROGRESS REPORT
-          </button>
-          <button className="action-btn">
-            ⚙️ SETTINGS
-          </button>
+        {/* My Courses Section */}
+        <div className="my-courses-section">
+          <h3>My Courses ({enrolledCourses.length})</h3>
+          {enrolledCourses.length > 0 ? (
+            <div className="courses-grid">
+              {enrolledCourses.map(progress => {
+                const completion = getCourseCompletionStatus(progress);
+                
+                return (
+                  <div key={progress._id} className="course-card">
+                    <div className="course-header">
+                      <h4>{progress.courseName}</h4>
+                      <span className={`status-badge ${completion.status}`}>
+                        {completion.status === 'completed' ? '✓ COMPLETED' : 
+                         completion.status === 'not-started' ? 'NOT STARTED' : 
+                         `${completion.completedCount}/8`}
+                      </span>
+                    </div>
+                    
+                    <div className="course-progress">
+                      <div className="progress-bar">
+                        <div 
+                          className="progress-fill" 
+                          style={{ width: `${completion.progress}%` }}
+                        ></div>
+                      </div>
+                      <span className="progress-text">{Math.round(completion.progress)}%</span>
+                    </div>
+
+                    <div className="course-stats">
+                      <span>📚 {progress.completedTopicsCount || 0}/{progress.totalTopicsCount || 0} Topics</span>
+                      <span>📊 {progress.quizScores?.length || 0} Quizzes</span>
+                    </div>
+
+                    <div className="course-footer">
+                      <span className="level-badge">{progress.level || 'Beginner'}</span>
+                      <div className="course-actions">
+                        <button 
+                          className="continue-btn"
+                          onClick={() => handleContinueCourse(progress)}
+                        >
+                          {completion.status === 'completed' ? 'REVIEW' : 'CONTINUE'}
+                        </button>
+                        <button 
+                          className="delete-course-btn"
+                          onClick={() => handleDeleteCourse(progress.courseId, progress.courseName)}
+                          title="Remove course"
+                        >
+                          🗑️
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="empty-courses">
+              <p>You haven't enrolled in any courses yet</p>
+              <button className="primary-btn" onClick={() => navigate('/home')}>
+                BROWSE COURSES
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Recent Quizzes */}
+        {recentQuizzes.length > 0 && (
+          <div className="recent-quizzes-section">
+            <h3>Recent Quizzes</h3>
+            <div className="quizzes-list">
+              {recentQuizzes.map((quiz, i) => (
+                <div key={i} className="quiz-item">
+                  <span className="quiz-name">{quiz.courseName} - {quiz.quizTitle}</span>
+                  <span className={quiz.passed ? 'passed' : 'failed'}>
+                    {Math.round(quiz.percentage)}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Quick Actions */}
+        <div className="quick-actions">
+          <h3>Quick Actions</h3>
+          <div className="actions-grid">
+            <button className="action-btn" onClick={() => navigate('/quiz')}>
+              <span className="action-icon">📝</span>
+              TAKE QUIZ
+            </button>
+            <button className="action-btn" onClick={() => navigate('/home')}>
+              <span className="action-icon">📚</span>
+              COURSES
+            </button>
+            <button className="action-btn" onClick={() => navigate('/profile')}>
+              <span className="action-icon">⚙️</span>
+              PROFILE
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+      <Footer />
+    </>
   );
 };
 

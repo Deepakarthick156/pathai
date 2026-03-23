@@ -1,3 +1,4 @@
+// server/models/Course.js
 const mongoose = require('mongoose');
 
 const courseSchema = new mongoose.Schema({
@@ -24,12 +25,11 @@ const courseSchema = new mongoose.Schema({
   },
   category: {
     type: String,
-    enum: ['Web Development', 'Data Science', 'Mobile Development', 'Cybersecurity', 'Cloud Computing', 'Artificial Intelligence'],
     required: true
   },
   level: {
     type: String,
-    enum: ['Beginner', 'Intermediate', 'Advanced'],
+    enum: ['Beginner', 'Intermediate', 'Advanced', 'All Levels'],
     default: 'Beginner'
   },
   duration: {
@@ -42,6 +42,10 @@ const courseSchema = new mongoose.Schema({
     topics: [String],
     resources: [String]
   }],
+  quizzes: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Quiz'
+  }],
   popularity: {
     type: Number,
     default: 0
@@ -52,8 +56,6 @@ const courseSchema = new mongoose.Schema({
   },
   rating: {
     type: Number,
-    min: 0,
-    max: 5,
     default: 0
   },
   createdBy: {
@@ -65,14 +67,5 @@ const courseSchema = new mongoose.Schema({
     default: true
   }
 }, { timestamps: true });
-
-// Auto-increment id field
-courseSchema.pre('save', async function(next) {
-  if (this.isNew) {
-    const lastCourse = await mongoose.model('Course').findOne().sort({ id: -1 });
-    this.id = lastCourse ? lastCourse.id + 1 : 1;
-  }
-  next();
-});
 
 module.exports = mongoose.model('Course', courseSchema);

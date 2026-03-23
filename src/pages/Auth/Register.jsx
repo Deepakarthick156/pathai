@@ -1,102 +1,170 @@
 // src/pages/Auth/Register.jsx
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import './Auth.css';
 
 const Register = () => {
   const navigate = useNavigate();
   const { register } = useAuth();
-
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
     confirmPassword: '',
-    agreeTerms: false
+    agreeToTerms: false
   });
-
-  const [errors, setErrors] = useState({});
-  const [isLoading, setIsLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
-    if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }));
-  };
-
-  const validateForm = () => {
-    const newErrors = {};
-    if (!formData.name) newErrors.name = 'Name is required';
-    if (!formData.email) newErrors.email = 'Email is required';
-    else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = 'Email is invalid';
-    if (!formData.password) newErrors.password = 'Password is required';
-    else if (formData.password.length < 6) newErrors.password = 'Password too short';
-    if (!formData.confirmPassword) newErrors.confirmPassword = 'Please confirm password';
-    else if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Passwords do not match';
-    if (!formData.agreeTerms) newErrors.agreeTerms = 'You must agree to the terms';
-    return newErrors;
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.type === 'checkbox' ? e.target.checked : e.target.value
+    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const newErrors = validateForm();
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
+    setLoading(true);
+    setError('');
+
+    // Validation
+    if (formData.password !== formData.confirmPassword) {
+      setError('Passwords do not match');
+      setLoading(false);
       return;
     }
-    setIsLoading(true);
-    const result = await register({ name: formData.name, email: formData.email, password: formData.password });
-    if (result.success) {
-      navigate('/home');
-    } else {
-      setErrors({ general: result.error || 'Registration failed' });
+
+    if (formData.password.length < 6) {
+      setError('Password must be at least 6 characters');
+      setLoading(false);
+      return;
     }
-    setIsLoading(false);
+
+    if (!formData.agreeToTerms) {
+      setError('You must agree to the terms and conditions');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const result = await register({
+        name: formData.name,
+        email: formData.email,
+        password: formData.password
+      });
+      
+      if (result.success) {
+        console.log('Registration successful, redirecting...');
+        navigate('/home');
+      } else {
+        setError(result.error || 'Registration failed');
+      }
+    } catch (err) {
+      console.error('Registration error:', err);
+      setError('Failed to connect to server');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="auth-container">
-      <div className="auth-card">
-        <div className="auth-header">
-          <h1>PATH<span className="ai-text">AI</span></h1>
-          <p>Create your account</p>
+      <div className="auth-left">
+        <div className="auth-logo">PATH<span className="ai-text">AI</span></div>
+        <div className="auth-quote">
+          "Your personalized AI-powered learning journey begins here."
         </div>
-        {errors.general && <div className="error-message">{errors.general}</div>}
-        <form onSubmit={handleSubmit} className="auth-form">
-          <div className="form-group">
-            <input type="text" name="name" value={formData.name} onChange={handleChange} placeholder="Full name" className={errors.name ? 'error' : ''} disabled={isLoading} />
-            {errors.name && <span className="error-text">{errors.name}</span>}
-          </div>
-          <div className="form-group">
-            <input type="email" name="email" value={formData.email} onChange={handleChange} placeholder="Email" className={errors.email ? 'error' : ''} disabled={isLoading} />
-            {errors.email && <span className="error-text">{errors.email}</span>}
-          </div>
-          <div className="form-group">
-            <input type="password" name="password" value={formData.password} onChange={handleChange} placeholder="Password" className={errors.password ? 'error' : ''} disabled={isLoading} />
-            {errors.password && <span className="error-text">{errors.password}</span>}
-          </div>
-          <div className="form-group">
-            <input type="password" name="confirmPassword" value={formData.confirmPassword} onChange={handleChange} placeholder="Confirm password" className={errors.confirmPassword ? 'error' : ''} disabled={isLoading} />
-            {errors.confirmPassword && <span className="error-text">{errors.confirmPassword}</span>}
-          </div>
-          <div className="form-group checkbox-group">
-            <label className="checkbox-label">
-              <input type="checkbox" name="agreeTerms" checked={formData.agreeTerms} onChange={handleChange} disabled={isLoading} />
-              <span>I agree to the <Link to="/terms">Terms</Link></span>
-            </label>
-            {errors.agreeTerms && <span className="error-text">{errors.agreeTerms}</span>}
-          </div>
-          <button type="submit" className="auth-button" disabled={isLoading}>
-            {isLoading ? 'Creating account...' : 'Sign Up'}
-          </button>
+      </div>
+      
+      <div className="auth-right">
+        <div className="auth-form-container">
+          <h2>CREATE YOUR ACCOUNT</h2>
+          
+          {error && (
+            <div className="auth-error">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit}>
+            <div className="form-group">
+              <input
+                type="text"
+                name="name"
+                placeholder="FULL NAME"
+                value={formData.name}
+                onChange={handleChange}
+                required
+                disabled={loading}
+              />
+            </div>
+
+            <div className="form-group">
+              <input
+                type="email"
+                name="email"
+                placeholder="EMAIL ADDRESS"
+                value={formData.email}
+                onChange={handleChange}
+                required
+                disabled={loading}
+              />
+            </div>
+
+            <div className="form-group">
+              <input
+                type="password"
+                name="password"
+                placeholder="PASSWORD"
+                value={formData.password}
+                onChange={handleChange}
+                required
+                disabled={loading}
+              />
+            </div>
+
+            <div className="form-group">
+              <input
+                type="password"
+                name="confirmPassword"
+                placeholder="CONFIRM PASSWORD"
+                value={formData.confirmPassword}
+                onChange={handleChange}
+                required
+                disabled={loading}
+              />
+            </div>
+
+            <div className="form-options">
+              <label className="terms-label">
+                <input
+                  type="checkbox"
+                  name="agreeToTerms"
+                  checked={formData.agreeToTerms}
+                  onChange={handleChange}
+                  disabled={loading}
+                />
+                <span className="terms-text">
+                  I AGREE TO THE <Link to="/terms">TERMS AND CONDITIONS</Link>
+                </span>
+              </label>
+            </div>
+
+            <button 
+              type="submit" 
+              className="auth-btn"
+              disabled={loading}
+            >
+              {loading ? 'CREATING ACCOUNT...' : 'CREATE ACCOUNT'}
+            </button>
+          </form>
+
           <div className="auth-footer">
-            <p>Already have an account? <Link to="/login">Sign in</Link></p>
+            ALREADY HAVE AN ACCOUNT? <Link to="/login">SIGN IN</Link>
           </div>
-        </form>
+        </div>
       </div>
     </div>
   );
