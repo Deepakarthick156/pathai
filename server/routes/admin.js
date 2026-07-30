@@ -5,6 +5,7 @@ const User = require('../models/User');
 const Course = require('../models/Course');
 const Quiz = require('../models/Quiz');
 const { auth, isAdmin } = require('../middleware/auth');
+const { generateAllQuizzesAtOnce } = require('../services/aiQuizGenerator');
 
 // ==================== USER MANAGEMENT ====================
 
@@ -173,7 +174,7 @@ router.post('/courses', auth, isAdmin, async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Course created successfully! Now you can add 8 quizzes.',
+      message: 'Course created successfully',
       data: newCourse
     });
 
@@ -663,6 +664,68 @@ function getDefaultIcon(category) {
     'UI/UX Design': '🎨'
   };
   return icons[category] || '📚';
+}
+
+async function generateAndSaveQuizzes(courseId, courseName, courseDescription, userId) {
+  try {
+    console.log(`🤖 Requesting all 8 quizzes for ${courseName} in a single prompt...`);
+    const quizData = await generateAllQuizzesAtOnce(courseName, courseDescription);
+    
+    if (!quizData || !quizData.quizzes || quizData.quizzes.length === 0) {
+      throw new Error("No quizzes were returned from the bulk generator");
+    }
+
+    const quizIds = [];
+    // Ensure we process exactly 8 quizzes or whatever was returned if it's less. 
+    // We map the returned structure into our database schema.
+    const expectedTypes = ['assessment', 'assessment', 'assessment', 'assessment', 'week1', 'week2', 'week3', 'week3'];
+
+    for (let i = 0; i < quizData.quizzes.length; i++) {
+      if (i >= 8) break; // We only need 8 quizzes maximum
+      
+      const qData = quizData.quizzes[i];
+      const quizNum = i + 1;
+      const qType = expectedTypes[i] || 'assessment';
+
+      // Format questions for DB
+      const formattedQuestions = qData.questions.map((q, qIndex) => ({
+        id: qIndex + 1,
+        question: q.question,
+        options: q.options,
+        correct: q.correct !== undefined ? q.correct : 0,
+        explanation: q.explanation || ''
+      }));
+
+      const versions = quizNum === 8 ? [] : generateQuizVersions(formattedQuestions);
+
+      const newQuiz = new Quiz({
+        courseId: courseId,
+        courseName: courseName,
+        quizNumber: quizNum,
+        quizType: qType,
+        title: qData.title || `Quiz ${quizNum}`,
+        difficulty: qData.difficulty || 'Beginner',
+        passingScore: qData.passingPercentage || 60,
+        timeLimit: qData.timeLimit || 300,
+        questionCount: formattedQuestions.length,
+        questions: formattedQuestions,
+        versions: versions,
+        createdBy: userId,
+        isActive: true
+      });
+
+      await newQuiz.save();
+      quizIds.push(newQuiz._id);
+    }
+
+    await Course.updateOne(
+      { id: courseId },
+      { $set: { quizzes: quizIds } }
+    );
+    console.log(`✅ All auto-generated quizzes saved successfully for course ${courseId}`);
+  } catch (error) {
+    console.error('❌ Error in auto-generating quizzes:', error);
+  }
 }
 
 module.exports = router;

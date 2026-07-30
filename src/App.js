@@ -28,7 +28,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 
 // Protected Route component (for regular users)
 const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, isAdmin } = useAuth();
   
   if (loading) {
     return (
@@ -41,6 +41,11 @@ const ProtectedRoute = ({ children }) => {
   
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+  
+  // If user is admin, they shouldn't access regular user routes
+  if (isAdmin && isAdmin()) {
+    return <Navigate to="/admin/dashboard" replace />;
   }
   
   return children;

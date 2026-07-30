@@ -5,9 +5,10 @@ import axios from 'axios';
 const OPENAI_API_KEY = process.env.REACT_APP_OPENAI_API_KEY;
 const GEMINI_API_KEY = process.env.REACT_APP_GEMINI_API_KEY;
 const YOUTUBE_API_KEY = process.env.REACT_APP_YOUTUBE_API_KEY;
+const GROQ_API_KEY = process.env.REACT_APP_GROQ_API_KEY;
 
-// Choose which AI provider to use (openai or gemini)
-const AI_PROVIDER = 'openai'; // Using Gemini as it has free tier
+// Choose which AI provider to use
+const AI_PROVIDER = 'groq';
 
 // Log API key status (for debugging)
 console.log('🔑 API Keys Status:', {
@@ -72,7 +73,9 @@ export const generateLearningPath = async (courseName, score, totalQuestions, us
 
     let learningPath;
 
-    if (AI_PROVIDER === 'openai') {
+    if (AI_PROVIDER === 'groq') {
+      learningPath = await generateWithGroq(prompt);
+    } else if (AI_PROVIDER === 'openai') {
       learningPath = await generateWithOpenAI(prompt);
     } else {
       learningPath = await generateWithGemini(prompt);
@@ -90,6 +93,46 @@ export const generateLearningPath = async (courseName, score, totalQuestions, us
     console.error('❌ AI Generation Error:', error.message);
     console.log('⚠️ Using fallback learning path');
     return getFallbackLearningPath(courseName, score, totalQuestions);
+  }
+};
+
+/**
+ * Generate with Groq API
+ */
+const generateWithGroq = async (prompt) => {
+  try {
+    const response = await axios.post(
+      'https://api.groq.com/openai/v1/chat/completions',
+      {
+        model: 'llama-3.1-8b-instant',
+        messages: [
+          {
+            role: 'system',
+            content: 'You are an expert educational AI that creates personalized learning paths. You ALWAYS respond with valid JSON only, no markdown formatting, no explanations.'
+          },
+          {
+            role: 'user',
+            content: prompt
+          }
+        ],
+        temperature: 0.7,
+        max_tokens: 4500,
+        response_format: { type: "json_object" }
+      },
+      {
+        headers: {
+          'Authorization': `Bearer ${GROQ_API_KEY}`,
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+
+    const content = response.data.choices[0].message.content;
+    const cleanedContent = content.replace(/```json\n?|\n?```/g, '').trim();
+    return JSON.parse(cleanedContent);
+  } catch (error) {
+    console.error('❌ Groq API Error:', error.response?.data || error.message);
+    throw error;
   }
 };
 

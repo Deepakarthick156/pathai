@@ -487,6 +487,26 @@
   color: #666;
 }
 
+/* Edit Button Small */
+.edit-btn.small {
+  padding: 5px 10px;
+  font-size: 11px;
+  background: transparent;
+  color: #B8860B;
+  border: 1px solid #B8860B;
+  cursor: pointer;
+}
+
+.edit-btn.small:hover:not(:disabled) {
+  background: #B8860B;
+  color: #000000;
+}
+
+.edit-btn.small:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Delete Button Small */
 .delete-btn.small {
   padding: 5px 10px;
@@ -782,12 +802,20 @@
   margin-bottom: 15px;
 }
 
-.question-header h3 {
+.question-header h3,
+.question-header h4 {
   color: #ffffff;
   font-size: 16px;
   line-height: 1.5;
   flex: 1;
   margin-right: 15px;
+  margin-bottom: 0;
+}
+
+.question-actions {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
 }
 
 .options-list {
